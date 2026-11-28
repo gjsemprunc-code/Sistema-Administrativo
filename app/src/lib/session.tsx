@@ -7,7 +7,7 @@ export type Company = {
   taxpayer: string; max_discount: number; receipt_footer: string | null; status: string; plan: string; price_lists: { key: string; name: string }[]
   phone: string | null; address: string | null; business_type: string; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
 }
-export type Me = { id: string; name: string; username: string; role: 'super' | 'admin' | 'empleado'; must_change_password: boolean; company: Company | null }
+export type Me = { id: string; name: string; username: string; role: 'super' | 'admin' | 'empleado'; must_change_password: boolean; menus?: string[] | null; company: Company | null }
 
 type Ctx = {
   me: Me | null; loading: boolean

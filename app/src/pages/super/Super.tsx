@@ -4,9 +4,10 @@ import { usd, fdate, ftime, ROLES, PLANS } from '../../lib/format'
 import { Modal, Field, Credentials, useLoad, Loading, useToast, LogoPicker } from '../../ui/kit'
 import { uploadLogo } from '../../lib/logo'
 import { MENU_OPTS, ALL_MENUS, type Menus } from '../../lib/menus'
+import UserMenus from '../../ui/UserMenus'
 
 type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus }
-type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean }
+type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean; menus: string[] | null }
 type Cred = { company: string; list: { name: string; role: string; username: string; password: string }[] }
 
 const monthStart = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.toISOString() }
@@ -16,7 +17,7 @@ const stBadge = (s: string) => s === 'activo' ? <span className="badge ok">Activ
 async function loadAll() {
   const [c, p, s, n, l] = await Promise.all([
     sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus').order('created_at'),
-    sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password').order('name'),
+    sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password,menus').order('name'),
     sb.from('sales').select('company_id,total').gte('created_at', monthStart()),
     sb.from('credit_notes').select('company_id,total').gte('created_at', monthStart()),
     sb.from('audit_log').select('id,company_id,user_id,action,created_at').order('created_at', { ascending: false }).limit(200),
@@ -180,10 +181,10 @@ function UserTable({ list, companies, showCo, onCred, onChange }: { list: Prof[]
       <td className="r">{x.role !== 'super' && <button className="btn sm ghost" onClick={() => setSel(x.id)}>Gestionar</button>}</td></tr>)}
     {!list.length && <tr><td colSpan={5} className="empty">No hay usuarios con ese filtro.</td></tr>}
   </tbody></table></div>
-    {u && <UserManage u={u} coName={coName(u.company_id)} onClose={() => setSel(null)} onCred={onCred} onChange={onChange} />}</>
+    {u && <UserManage u={u} co={companies.find((c) => c.id === u.company_id)} coName={coName(u.company_id)} onClose={() => setSel(null)} onCred={onCred} onChange={onChange} />}</>
 }
 
-function UserManage({ u, coName, onClose, onCred, onChange }: { u: Prof; coName: string; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
+function UserManage({ u, co, coName, onClose, onCred, onChange }: { u: Prof; co?: Co; coName: string; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
   const toast = useToast(); const [f, setF] = useState({ name: u.name, role: u.role }); const [busy, setBusy] = useState(false)
   const act = async (fn: () => Promise<any>, ok: string, close = false) => { setBusy(true); try { const r = await fn(); toast(ok); onChange(); if (close) onClose(); return r } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   const changed = f.name.trim() !== u.name || f.role !== u.role
@@ -194,6 +195,8 @@ function UserManage({ u, coName, onClose, onCred, onChange }: { u: Prof; coName:
       <Field label="Rol" id="um-r"><select id="um-r" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="empleado">Vendedor</option><option value="admin">Administrador</option></select></Field>
     </div>
     <div className="tools"><button className="btn" disabled={busy || !changed} onClick={() => act(() => rpc('update_user', { p_user: u.id, p_name: f.name, p_role: f.role }), 'Usuario actualizado')}>Guardar cambios</button></div>
+    <h3 style={{ margin: '6px 0 0' }}>Menú que puede ver</h3>
+    <UserMenus key={u.role + (u.menus || []).join()} userId={u.id} role={u.role} userMenus={u.menus} companyMenus={co?.menus} onSaved={onChange} />
     <h3 style={{ margin: '6px 0 0' }}>Acceso</h3>
     <div className="tools">
       <button className="btn ghost" disabled={busy} onClick={async () => { const r = await act(() => rpc('reset_password', { p_user: u.id }), 'Contraseña nueva generada'); if (r) { onCred({ company: coName, list: [{ name: u.name, role: ROLES[u.role], username: r.username, password: r.password }] }); onClose() } }}>Generar contraseña nueva</button>

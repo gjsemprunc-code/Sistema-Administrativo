@@ -4,6 +4,7 @@ import { useSession } from '../../lib/session'
 import { ROLES } from '../../lib/format'
 import { audit } from '../../lib/data'
 import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } from '../../ui/kit'
+import UserMenus from '../../ui/UserMenus'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
@@ -72,8 +73,8 @@ function BulkPrices({ onClose }: { onClose: () => void }) {
 // ---------------- usuarios del comercio ----------------
 export function Usuarios() {
   const { me } = useSession(); const c = me!.company!; const toast = useToast()
-  const { data, error, reload } = useLoad(async () => { const r = await sb.from('profiles').select('id,name,username,role,active,must_change_password').eq('company_id', c.id).order('name'); if (r.error) throw new Error(r.error.message); return r.data as any[] }, [])
-  const [nu, setNu] = useState(false); const [cred, setCred] = useState<any>(null); const [busy, setBusy] = useState(false)
+  const { data, error, reload } = useLoad(async () => { const r = await sb.from('profiles').select('id,name,username,role,active,must_change_password,menus').eq('company_id', c.id).order('name'); if (r.error) throw new Error(r.error.message); return r.data as any[] }, [])
+  const [nu, setNu] = useState(false); const [cred, setCred] = useState<any>(null); const [busy, setBusy] = useState(false); const [mu, setMu] = useState<string | null>(null)
   if (!data) return <Loading error={error} />
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); reload() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <>
@@ -81,11 +82,12 @@ export function Usuarios() {
     <div className="scroll"><table><thead><tr><th>Nombre</th><th>Rol</th><th>Usuario</th><th>Estado</th><th /></tr></thead><tbody>
       {data.map((u) => <tr key={u.id}><td><b>{u.name}</b>{u.must_change_password && <><br /><span className="sub">Debe cambiar su contraseña</span></>}</td><td>{ROLES[u.role]}</td><td><code>{u.username}</code></td>
         <td>{u.active ? <span className="badge ok">Activo</span> : <span className="badge red">Inactivo</span>}</td>
-        <td className="r">{u.role === 'empleado' && <><button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); setCred({ name: u.name, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
+        <td className="r">{u.role === 'empleado' && <><button className="btn sm ghost" onClick={() => setMu(u.id)}>Menú</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); setCred({ name: u.name, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
           <button className="btn sm ghost" disabled={busy} onClick={() => act(() => rpc('set_user_active', { p_user: u.id, p_active: !u.active }), u.active ? 'Usuario desactivado: ya no puede entrar' : 'Usuario activado')}>{u.active ? 'Desactivar' : 'Activar'}</button></>}</td></tr>)}</tbody></table></div>
     <div className="panel" style={{ marginTop: 16 }}><h3>Qué puede hacer cada rol</h3><div className="cols3"><div><b>Administrador</b><p className="note">Todo el comercio: reportes, compras, gastos, inventario, costos, precios, devoluciones, usuarios y configuración.</p></div>
       <div><b>Vendedor</b><p className="note">Vender, ver sus propias ventas, su turno de caja, consultar existencias sin costos y registrar clientes. Descuentos hasta el tope.</p></div>
       <div><b>Proveedor (super admin)</b><p className="note">Crea comercios y administradores, suspende cuentas y da soporte.</p></div></div></div>
+    {mu && (() => { const u = data.find((x) => x.id === mu); return u && <Modal title={'Menú de ' + u.name} onClose={() => setMu(null)}><UserMenus key={(u.menus || []).join()} userId={u.id} role={u.role} userMenus={u.menus} companyMenus={c.menus} onSaved={() => { setMu(null); reload() }} /></Modal> })()}
     {nu && <NewSeller onClose={() => setNu(false)} onDone={(cr) => { setNu(false); setCred(cr); reload() }} />}
     {cred && <Credentials company={c.name} list={[cred]} onClose={() => setCred(null)} />}
   </>
