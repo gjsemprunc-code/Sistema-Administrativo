@@ -27,7 +27,7 @@ export function Field({ label, id, children, full }: { label: string; id: string
 // ---------- tarjeta de accesos generados ----------
 export function Credentials({ company, list, onClose }: { company: string; list: { name: string; role: string; username: string; password: string }[]; onClose: () => void }) {
   const toast = useToast()
-  const text = `Accesos a Caja Clara · ${company}\n` + list.map((c) => `${c.role}: ${c.name}\nUsuario: ${c.username}\nContraseña: ${c.password}`).join('\n\n') + '\n\nDeberás cambiar la contraseña al entrar por primera vez.'
+  const text = `Accesos a Administrativo · ${company}\n` + list.map((c) => `${c.role}: ${c.name}\nUsuario: ${c.username}\nContraseña: ${c.password}`).join('\n\n') + '\n\nDeberás cambiar la contraseña al entrar por primera vez.'
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); toast('Accesos copiados') }
     catch { const x = document.createElement('textarea'); x.value = text; document.body.appendChild(x); x.select(); const ok = document.execCommand('copy'); x.remove(); toast(ok ? 'Accesos copiados' : 'No se pudo copiar; anótalos') }
@@ -52,3 +52,10 @@ export const Loading = ({ error }: { error?: string }) => (error || !navigator.o
 export const Logo = ({ size = 22 }: { size?: number }) =>
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#14120a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M3 9h18l-1.5 10.5a1 1 0 0 1-1 .5h-13a1 1 0 0 1-1-.5z" /><path d="M8 9V6a4 4 0 0 1 8 0v3" /></svg>
+
+/** Marca del proveedor al pie: Services Technology · ServTec GS. */
+export const Brand = ({ dark }: { dark?: boolean }) =>
+  <a className={'brandfoot' + (dark ? ' dark' : '')} href="https://servtecgs.cl" target="_blank" rel="noopener noreferrer">
+    <img src="/servtec.png" alt="" width={56} height={56} />
+    <span><small>Desarrollado por</small><b>Services Technology · ServTec GS</b></span>
+  </a>

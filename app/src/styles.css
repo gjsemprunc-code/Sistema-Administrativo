@@ -171,3 +171,14 @@ tr.click:hover td{background:var(--zone)}
 .inv-doc.ticket{width:72mm;max-width:100%;margin:0 auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.35;padding:12px}
 .inv-doc.ticket hr{border:0;border-top:1px dashed #999;margin:6px 0}
 @media print{.inv-doc.ticket{width:72mm;position:absolute;left:0;top:0}}
+.brandfoot{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;font-size:14px;line-height:1.25;opacity:.9}
+.brandfoot:hover{opacity:1}
+.brandfoot img{width:56px;height:56px;flex:none}
+.brandfoot small{display:block;opacity:.75;font-size:12px}
+.brandfoot b{font-weight:600}
+.pagefoot{display:flex;justify-content:center;padding:28px 0 8px;margin-top:36px;border-top:1px solid var(--line);color:var(--mut)}
+.login .art{position:relative}
+.login .art .brandfoot{position:absolute;left:48px;bottom:32px;color:#fff}
+.login .art .brandfoot img{width:64px;height:64px}
+@media(max-width:899px){.login .art .brandfoot{position:static;margin-top:12px}}
+@media print{.pagefoot{display:none}}

@@ -19,7 +19,7 @@ const R = []; const ok = (n, c, d = '') => R.push([c ? 'OK ' : 'FALLA', n, Strin
   await p.waitForSelector('#sf-u, [aria-label="Buscar producto"]', { timeout: 40000 }); if (await p.$('#sf-u')) { await p.click('.panel .btn.big'); await p.waitForSelector('[aria-label="Buscar producto"]') }
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForSelector('[aria-label="Buscar producto"]', { timeout: 40000 })
   ok('Aplicación instalable (service worker activo)', await p.evaluate(() => !!navigator.serviceWorker.controller))
-  ok('Manifiesto de la PWA', await p.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).name === 'Caja Clara'))
+  ok('Manifiesto de la PWA', await p.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).name.startsWith('Administrativo')))
   ok('Indicador: en línea', (await net()).includes('En línea'))
 
   // ---- se cae el internet ----

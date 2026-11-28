@@ -7,9 +7,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['apple-touch-icon.png'],
+      includeAssets: ['apple-touch-icon.png', 'servtec.png'],
       manifest: {
-        name: 'Caja Clara', short_name: 'Caja Clara', description: 'Ventas, caja e inventario para comercios en Venezuela',
+        name: 'Administrativo · ServTec GS', short_name: 'Administrativo', description: 'Ventas, caja e inventario para comercios en Venezuela',
         lang: 'es', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#1240e0',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

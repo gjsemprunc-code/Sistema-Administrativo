@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useSession } from '../lib/session'
-import { Logo } from '../ui/kit'
+import { Brand, Logo } from '../ui/kit'
 
 export default function Login() {
   const { login } = useSession()
@@ -13,8 +13,9 @@ export default function Login() {
   return <div className="login">
     <div className="art">
       <div className="logo" style={{ width: 56, height: 56, borderRadius: 14 }}><Logo size={32} /></div>
-      <h1>Caja Clara</h1>
+      <h1>Administrativo</h1>
       <p>Sistema administrativo para comercios en Venezuela: ventas, compras, inventario, caja y reportes, en dólares y bolívares.</p>
+      <Brand />
     </div>
     <form onSubmit={submit} autoComplete="on">
       <h2 style={{ margin: 0, fontSize: 28 }}>Iniciar sesión</h2>

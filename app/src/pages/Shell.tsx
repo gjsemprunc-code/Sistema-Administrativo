@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useSession } from '../lib/session'
 import { ROLES, num } from '../lib/format'
-import { Logo } from '../ui/kit'
+import { Brand, Logo } from '../ui/kit'
 import NetStatus from '../ui/NetStatus'
 import { useSync } from '../lib/offline'
 
@@ -21,13 +21,13 @@ export default function Shell({ views, onRate }: { views: View[]; onRate: () => 
   const c = me.company
   return <div className="app">
     <aside className="side">
-      <div className="brand"><div className="logo"><Logo /></div><div><b>Caja Clara</b><small>{c ? c.name : 'Panel de la plataforma'}</small></div></div>
+      <div className="brand"><div className="logo"><Logo /></div><div><b>Administrativo</b><small>{c ? c.name : 'Panel de la plataforma'}</small></div></div>
       <nav className="nav" aria-label="Secciones">{mine.map((x) => <button key={x.id} className={x.id === v.id ? 'on' : ''} onClick={() => go(x.id)}>{x.label}</button>)}</nav>
       <div className="who"><span><b>{me.name}</b><span className="hide-s"> · {ROLES[me.role]}</span></span><button onClick={out}>Salir</button></div>
     </aside>
     <div>
       <div className="topbar"><h1>{v.label}</h1>{c && <NetStatus />}{c && <button className="rate" onClick={onRate}>Tasa: Bs {num(c.rate)}</button>}</div>
-      <main className="main">{v.render()}</main>
+      <main className="main">{v.render()}<footer className="pagefoot"><Brand /></footer></main>
     </div>
   </div>
 }
