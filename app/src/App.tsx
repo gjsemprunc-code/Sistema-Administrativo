@@ -9,6 +9,9 @@ import { AdminInicio, RateModal, Pendiente } from './pages/admin/Admin'
 import Vender from './pages/pos/Vender'
 import Ventas from './pages/pos/Ventas'
 import Caja from './pages/pos/Caja'
+import Inventario from './pages/admin/Inventario'
+import Compras from './pages/admin/Compras'
+import Clientes from './pages/admin/Clientes'
 
 function Routes() {
   const { me, loading } = useSession(); const [rate, setRate] = useState(false)
@@ -25,8 +28,9 @@ function Routes() {
     { id: 'vender', label: 'Vender', roles: ['admin', 'empleado'], render: () => <Vender /> },
     { id: 'ventas', label: 'Ventas', roles: ['admin', 'empleado'], render: () => <Ventas /> },
     { id: 'caja', label: 'Caja y turnos', roles: ['admin', 'empleado'], render: () => <Caja /> },
-    { id: 'inventario', label: 'Inventario', roles: ['admin', 'empleado'], render: P('Inventario') },
-    { id: 'clientes', label: 'Clientes', roles: ['admin', 'empleado'], render: P('Clientes') },
+    { id: 'inventario', label: 'Inventario', roles: ['admin', 'empleado'], render: () => <Inventario /> },
+    { id: 'compras', label: 'Compras', roles: ['admin'], render: () => <Compras /> },
+    { id: 'clientes', label: 'Clientes', roles: ['admin', 'empleado'], render: () => <Clientes /> },
     { id: 'reportes', label: 'Reportes', roles: ['admin'], render: P('Reportes') },
     { id: 'cuenta', label: 'Mi cuenta', roles: ['super', 'admin', 'empleado'], render: () => <ChangePassword /> },
   ]

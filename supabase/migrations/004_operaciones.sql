@@ -85,12 +85,12 @@ begin
   if p_method not in ('usd','ves','pm','pos','zelle') or p_amount is null or p_amount <= 0 then raise exception 'Abono inválido'; end if;
   select * into co from public.companies where id = v_c;
   v_usd := case when p_method in ('usd','zelle') then round(p_amount * 100) else round(p_amount / co.rate * 100) end;
-  v_bal := public.customer_balance(k.id);
+  v_bal := public._customer_balance(k.id);
   if v_usd > v_bal + 1 then raise exception 'El abono supera la deuda del cliente ($%)', round(v_bal / 100.0, 2); end if;
   select id into v_shift from public.shifts where company_id = v_c and user_id = auth.uid() and status = 'abierto';
   insert into public.receipts (company_id, customer_id, user_id, shift_id, method, amount_native, usd) values (v_c, k.id, auth.uid(), v_shift, p_method, round(p_amount, 2), least(v_usd, v_bal));
   perform public._log(v_c, 'Registró un abono de $' || to_char(least(v_usd, v_bal) / 100.0, 'FM999G999G990D00') || ' de ' || k.name);
-  return jsonb_build_object('balance', public.customer_balance(k.id));
+  return jsonb_build_object('balance', public._customer_balance(k.id));
 end $$;
 
 -- ---------- compras ----------

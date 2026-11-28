@@ -58,7 +58,7 @@ export default function Caja() {
             <input className="inp" style={{ width: 80 }} type="number" min={0} step={1} inputMode="numeric" aria-label={`Billetes de ${c === 'usd' ? '$' : 'Bs '}${d}`} value={den[c + d] || ''} onChange={(ev) => setDen({ ...den, [c + d]: Math.max(0, parseInt(ev.target.value) || 0) })} /></div>)}
           <p style={{ margin: '6px 0 0' }}>Total: <b>{c === 'usd' ? usd(cash('usd') * 100) : 'Bs ' + num(cash('ves'))}</b></p></div>)}</div></div>
         <div className="panel"><h3>Cierre del turno</h3><div className="scroll"><table><thead><tr><th>Método</th><th className="r">Debería haber</th><th className="r">Contado</th><th className="r">Diferencia</th></tr></thead><tbody>
-          {CASH_METHODS.map((k) => <tr key={k}><td>{M[k].n}</td><td className="r">{fmtNative(Number(e![k]), k)}</td>
+          {CASH_METHODS.map((k) => <tr key={k}><td>{M[k].n}{Number(e![k]) < 0 && <><br /><span className="sub">incluye reintegros enviados al cliente</span></>}</td><td className="r">{fmtNative(Number(e![k]), k)}</td>
             <td className="r">{k === 'usd' || k === 'ves' ? <span>{counting ? fmtNative(counted[k], k) : <span className="sub">cuenta billetes</span>}</span>
               : <input className="inp" style={{ width: 88, textAlign: 'right' }} type="number" step="0.01" inputMode="decimal" aria-label={'Contado ' + M[k].n} value={other[k] ?? Number(e![k]).toFixed(2)} onChange={(ev) => setOther({ ...other, [k]: ev.target.value })} />}</td><td className="r">{diff(k)}</td></tr>)}</tbody></table></div>
           <p className="note" style={{ marginTop: 8 }}>Pago Móvil, Zelle y punto se cuadran con el banco en la conciliación.</p>

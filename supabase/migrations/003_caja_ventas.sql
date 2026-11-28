@@ -5,13 +5,7 @@
 -- =====================================================================
 begin;
 
--- Saldo de un cliente: ventas a crédito − abonos (incluye saldo a favor por notas de crédito)
-create or replace function public.customer_balance(p_customer uuid) returns bigint
-language sql stable security definer set search_path = '' as $$
-  select coalesce((select sum(p.usd) from public.payments p join public.sales s on s.id = p.sale_id
-                   where s.customer_id = p_customer and p.method = 'credito'), 0)
-       - coalesce((select sum(r.usd) from public.receipts r where r.customer_id = p_customer), 0)
-$$;
+-- El saldo de clientes se define en la migración 006 (customer_balance con verificación de comercio y _customer_balance interna).
 
 -- ---------- turnos ----------
 create or replace function public.open_shift(p_fund_usd numeric, p_fund_ves numeric) returns uuid
@@ -166,8 +160,8 @@ begin
     v_pays := v_pays || jsonb_build_object('method', v_m, 'amount_native', v_native, 'usd', v_base, 'igtf', v_igtf, 'reference', nullif(trim(pay->>'reference'),''));
   end loop;
   if v_paid < v_total then raise exception 'El pago no cubre el total'; end if;
-  if v_credit > 0 and v_cust.credit_limit > 0 and public.customer_balance(v_cust.id) + v_credit > v_cust.credit_limit then
-    raise exception 'Supera el límite de crédito de %. Disponible: $%', v_cust.name, round(greatest(v_cust.credit_limit - public.customer_balance(v_cust.id), 0) / 100.0, 2); end if;
+  if v_credit > 0 and v_cust.credit_limit > 0 and public._customer_balance(v_cust.id) + v_credit > v_cust.credit_limit then
+    raise exception 'Supera el límite de crédito de %. Disponible: $%', v_cust.name, round(greatest(v_cust.credit_limit - public._customer_balance(v_cust.id), 0) / 100.0, 2); end if;
 
   -- registro (número consecutivo, existencia, movimientos)
   v_num := co.prefix || '-' || lpad(co.next_number::text, 6, '0');
@@ -192,7 +186,7 @@ end $$;
 
 revoke all on function public._close_shift(uuid,jsonb,uuid) from public, anon, authenticated;
 do $$ declare f text; begin
-  foreach f in array array['customer_balance(uuid)','open_shift(numeric,numeric)','shift_expected(uuid)','close_shift(jsonb)',
+  foreach f in array array['open_shift(numeric,numeric)','shift_expected(uuid)','close_shift(jsonb)',
     'force_close_shift(uuid,jsonb)','register_sale(jsonb)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);

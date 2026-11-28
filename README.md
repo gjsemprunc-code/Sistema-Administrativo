@@ -20,7 +20,8 @@ Desarrollado por Services Technology · ServTec GS.
 - [x] Aplicación (React + TypeScript): inicio de sesión real, cambio obligatorio de contraseña, panel del super admin, tasa del día. Prueba de extremo a extremo: 16/16.
 - [x] Aplicación: punto de venta (escáner, cantidades, descuentos con tope, cliente por cédula, ventas en espera, pagos mixtos con IGTF, límite de crédito, comprobante en Bs, ticket 80 mm, WhatsApp). Prueba de extremo a extremo: 28/28.
 - [x] Aplicación: ventas (filtros por fecha, vendedor y método; devoluciones con autorización del administrador) y caja y turnos (conteo de billetes, retiros y gastos, cierre forzado, conciliación). Prueba de extremo a extremo: 23/23.
-- [ ] Aplicación: inventario, compras, clientes, gastos, configuración, reportes.
+- [x] Aplicación: inventario (productos, código de barras, ajustes, movimientos, importación desde Excel), compras y proveedores, clientes (abonos, límite de crédito, historial, WhatsApp). Prueba de extremo a extremo: 30/30.
+- [ ] Aplicación: gastos, configuración, usuarios del comercio, listas de precios, reportes.
 - [ ] Funcionamiento sin internet (PWA) y publicación.
 - [ ] Integración con imprenta digital autorizada (SENIAT).
 

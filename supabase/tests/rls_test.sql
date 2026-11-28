@@ -14,6 +14,7 @@ begin
     (ub,cb,'admin','Admin B','test.admin.b'),(us,null,'super','Super','test.super');
   insert into public.products(company_id,code,name,cost,prices) values (ca,'1','Producto A',100,'{"detal":200}'),(cb,'1','Producto B',100,'{"detal":200}');
   insert into public.audit_log(company_id,user_id,action) values (ca,ua,'x'),(cb,ub,'y');
+  insert into public.customers(company_id,name) values (ca,'Cliente A'),(cb,'Cliente B');
 
   -- ===== Vendedor del comercio A =====
   perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true);
@@ -28,6 +29,8 @@ begin
   begin insert into public.customers(company_id,name,credit_limit) values (ca,'Cliente',0); r := r || ' | vendedorA crea cliente sin crédito: OK'; exception when others then r := r || ' | vendedorA NO PUDO crear cliente: '||sqlerrm; end;
   begin insert into public.customers(company_id,name,credit_limit) values (ca,'Cliente2',10000); r := r || ' | vendedorA ASIGNÓ CRÉDITO'; exception when others then r := r || ' | vendedorA no asigna crédito: OK'; end;
   begin insert into public.customers(company_id,name) values (cb,'Intruso'); r := r || ' | vendedorA CREÓ EN B'; exception when others then r := r || ' | vendedorA no escribe en B: OK'; end;
+  begin perform public.customer_balance((select id from public.customers where company_id = cb limit 1)); r := r || ' | VENDEDOR A VIO SALDO DE CLIENTE DE B'; exception when others then r := r || ' | saldo de cliente de otro comercio bloqueado: OK'; end;
+  select count(*) into n from public.customer_balances(); r := r || ' | saldos visibles (solo su comercio): '||n;
   begin delete from public.audit_log; get diagnostics n = row_count; r := r || ' | vendedorA borró registro: '||n; exception when others then r := r || ' | registro no se borra: OK'; end;
   execute 'reset role';
 
