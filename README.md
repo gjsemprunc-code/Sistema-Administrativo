@@ -39,3 +39,4 @@ Ambas terminan con un error intencional que contiene los resultados y deshace to
 
 ## Seguridad
 Ninguna clave se guarda en este repositorio. Las claves de Supabase se configuran como variables de entorno o secretos.
+Publicado en Vercel.
