@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { sb, rpc, loginEmail } from './supabase'
+import { isNetErr, bindUser, onSyncNotice } from './offline'
 
 export type Company = {
   id: string; name: string; rif: string; prefix: string; rate: number; rate_at: string | null; iva: number; igtf: boolean
@@ -27,11 +28,16 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
   const refresh = useCallback(async () => {
     const { data } = await sb.auth.getSession()
     if (!data.session) { setMe(null); return }
-    const w = await rpc<Me | null>('whoami').catch(() => null)
-    if (!w) { await sb.auth.signOut(); setMe(null); onNotice('Tu acceso está desactivado o el comercio está suspendido.'); return }
-    setMe(w)
+    const key = 'cc:me:' + data.session.user.id
+    let w: Me | null = null
+    try { w = await rpc<Me | null>('whoami') } catch (e) {
+      if (isNetErr(e)) { const c = localStorage.getItem(key); if (c) { const m = JSON.parse(c) as Me; setMe(m); bindUser(m.id); return } }
+    }
+    if (!w) { localStorage.removeItem(key); await sb.auth.signOut(); setMe(null); onNotice('Tu acceso está desactivado o el comercio está suspendido.'); return }
+    localStorage.setItem(key, JSON.stringify(w)); setMe(w); bindUser(w.id)
   }, [onNotice])
 
+  useEffect(() => onSyncNotice(onNotice), [onNotice])
   useEffect(() => {
     refresh().finally(() => setLoading(false))
     const { data } = sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') setMe(null) })

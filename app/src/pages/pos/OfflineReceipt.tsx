@@ -1,0 +1,26 @@
+import { useSession } from '../../lib/session'
+import { usd, num, fdate, ftime } from '../../lib/format'
+import { M, fmtNative, type Method } from '../../lib/pos'
+import type { Pending } from '../../lib/offline'
+import { Modal, useToast } from '../../ui/kit'
+
+/** Comprobante provisional de una venta hecha sin conexión. El número definitivo lo asigna el servidor al sincronizar. */
+export default function OfflineReceipt({ p, onClose }: { p: Pending; onClose: () => void }) {
+  const { me } = useSession(); const co = me!.company!; const toast = useToast(); const v = p.preview, r = v.rate
+  const B = (c: number) => 'Bs ' + num(c / 100 * r), grand = v.total + v.igtf
+  const row = (a: string, b: string) => <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{a}</span><span>{b}</span></span>
+  return <Modal title="Venta guardada sin conexión" onClose={onClose}>
+    <p className="pstat due" style={{ margin: 0 }}>Comprobante provisional. La venta se registra en el servidor al volver internet y recibe su número definitivo; podrás reimprimirlo desde Ventas.</p>
+    <div className="inv-doc ticket">
+      <div style={{ textAlign: 'center' }}><b>{co.name}</b><br />RIF {co.rif}</div><hr />
+      COMPROBANTE PROVISIONAL<br />{fdate(p.created_at)} {ftime(p.created_at)}<br />Ref. interna {p.client_ref.slice(0, 8).toUpperCase()}<br />Cliente: {v.customer || 'Cliente general'}<hr />
+      {v.items.map((i, k) => <div key={k}>{i.qty} x {i.name}{i.taxable ? '' : ' (E)'}{row(B(i.price), B(i.price * i.qty))}</div>)}<hr />
+      {row('Subtotal', B(v.sub))}{v.desc > 0 && row('Ahorro', B(v.desc))}{row('IVA', B(v.iva))}{v.igtf > 0 && row('IGTF 3%', B(v.igtf))}
+      <b>{row('TOTAL', B(grand))}</b>Ref. {usd(grand)} · tasa {num(r)}<hr />
+      {v.pays.map((x, k) => <div key={k}>{M[x.method as Method].n} {fmtNative(x.amount_native, x.method as Method)}{x.reference ? ' ref ' + x.reference : ''}</div>)}
+      {v.change > 0 && <div>Vuelto {v.changeCur === 'USD' ? usd(v.change) : B(v.change)}</div>}
+      <div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>Pendiente de sincronizar · documento no fiscal</div>
+    </div>
+    <div className="tools"><button className="btn" onClick={() => { try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button><button className="btn ghost" onClick={onClose}>Cerrar</button></div>
+  </Modal>
+}

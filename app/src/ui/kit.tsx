@@ -47,7 +47,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, reload: () => setN((x) => x + 1) }
 }
 
-export const Loading = ({ error }: { error?: string }) => error ? <p className="pstat due">{error}</p> : <p className="empty">Cargando…</p>
+export const Loading = ({ error }: { error?: string }) => (error || !navigator.onLine) ? <p className="pstat due">{!navigator.onLine || /failed to fetch|network|load failed/i.test(error || '') ? 'Sin conexión: esta sección necesita internet. Puedes seguir vendiendo en Vender; las ventas se sincronizan al volver la conexión.' : error}</p> : <p className="empty">Cargando…</p>
 
 export const Logo = ({ size = 22 }: { size?: number }) =>
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#14120a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

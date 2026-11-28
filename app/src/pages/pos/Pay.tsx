@@ -4,8 +4,8 @@ import { usd, bs, num } from '../../lib/format'
 import { METHODS, M, NEEDREF, FX, addPay, suggest, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
 import { Modal, useToast } from '../../ui/kit'
 
-export default function PayModal({ total, customer, balance, onClose, onPaid }: {
-  total: number; customer: Customer | null; balance: number; onClose: () => void
+export default function PayModal({ total, customer, balance, offline, onClose, onPaid }: {
+  total: number; customer: Customer | null; balance: number; offline?: boolean; onClose: () => void
   onPaid: (payments: { method: Method; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES') => Promise<void>
 }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
@@ -18,6 +18,7 @@ export default function PayModal({ total, customer, balance, onClose, onPaid }: 
     const v = parseFloat(amt); if (!(v > 0)) return toast('Escribe un monto')
     if ((m === 'pm' || m === 'zelle') && ref.trim().length < 4) return toast('Escribe la referencia del pago (mínimo 4 dígitos)')
     if (m === 'credito') {
+      if (offline) return toast('Las ventas a crédito requieren conexión a internet')
       if (!customer) return toast('Para vender a crédito selecciona un cliente')
       const p = addPay(pays, total, m, v, co.rate, co.igtf)
       const disp = customer.credit_limit - balance - pays.filter((x) => x.method === 'credito').reduce((a, x) => a + x.base, 0)
@@ -35,6 +36,7 @@ export default function PayModal({ total, customer, balance, onClose, onPaid }: 
     <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>
     <div className="pms">{METHODS.map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
+    {offline && <p className="pstat due">Sin conexión: la venta se guardará en el equipo y se enviará al volver internet. Las ventas a crédito no están disponibles.</p>}
     {fx && <p className="note">Pago en divisas: se suma el IGTF de 3% sobre lo que se aplica a la cuenta (no sobre el vuelto).</p>}
     <div className="fgrid" style={{ alignItems: 'end' }}>
       <div className="field"><label htmlFor="pamt">Monto en {M[m].cur === 'USD' ? 'dólares' : 'bolívares'}{fx ? ' (incluye IGTF)' : ''}</label><input id="pamt" type="number" step="0.01" min={0} inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} /></div>

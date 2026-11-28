@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, ftime } from '../../lib/format'
-import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc } from '../../lib/pos'
+import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, type Pay } from '../../lib/pos'
+import { isNetErr, saveCache, loadCache, enqueue, useSync, type Pending } from '../../lib/offline'
+import OfflineReceipt from './OfflineReceipt'
 import { useToast, Loading, Modal, Field } from '../../ui/kit'
 import PayModal from './Pay'
 import Receipt from './Receipt'
@@ -23,7 +25,9 @@ async function load(uid: string) {
 export default function Vender() {
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
   const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null); const [err, setErr] = useState('')
-  const reload = () => load(me!.id).then(setData).catch((e) => setErr(e.message))
+  const reload = () => (!navigator.onLine && loadCache(me!.id, 'pos') ? Promise.reject(new Error('Failed to fetch')) : load(me!.id)).then((d) => { saveCache(me!.id, 'pos', d); setData(d) }).catch((e) => { const c = isNetErr(e) && loadCache<Awaited<ReturnType<typeof load>>>(me!.id, 'pos'); if (c) setData(c.data); else setErr(e.message) })
+  const sync = useSync(); const offline = !sync.online; const [pend, setPend] = useState<Pending | null>(null)
+  const needNet = (what: string) => { toast(what + ' requiere conexión a internet'); return true }
   useEffect(() => { reload() }, []) // eslint-disable-line
   const [lines, setLines] = useState<Line[]>([]); const [cust, setCust] = useState<string | null>(null); const [list, setList] = useState('detal'); const [sd, setSd] = useState(0)
   const [q, setQ] = useState(''); const [cat, setCat] = useState('todos'); const [cq, setCq] = useState(''); const [paying, setPaying] = useState(false); const [doc, setDoc] = useState<string | null>(null)
@@ -62,11 +66,11 @@ export default function Vender() {
   }
   const pick = (k: Customer) => { setCust(k.id); setList(k.price_list || 'detal'); setCq('') }
   const clear = () => { setLines([]); setCust(null); setList('detal'); setSd(0) }
-  const hold = async () => {
+  const hold = async () => { if (offline && needNet('Poner en espera')) return
     const { error } = await sb.from('held_sales').insert({ company_id: co.id, payload: { lines, customer: cust, list, sd } })
     if (error) return toast(error.message); clear(); reload(); toast('Venta puesta en espera')
   }
-  const resume = async (h: Held) => {
+  const resume = async (h: Held) => { if (offline && needNet('Retomar una venta en espera')) return
     if (lines.length) await sb.from('held_sales').insert({ company_id: co.id, payload: { lines, customer: cust, list, sd } })
     await sb.from('held_sales').delete().eq('id', h.id)
     setLines(h.payload.lines.filter((l) => prods.has(l.product_id)).map((l) => ({ ...l, qty: Math.min(l.qty, Number(prods.get(l.product_id)!.stock)) })).filter((l) => l.qty > 0))
@@ -90,10 +94,10 @@ export default function Vender() {
       {customer ? <div className="cred" style={{ padding: '10px 12px' }}><div className="mh"><b>{customer.name}</b><button className="x" style={{ width: 28, height: 28, fontSize: 15 }} onClick={() => { setCust(null); setList('detal') }} aria-label="Quitar cliente">×</button></div>
         <span className="sub">{customer.doc || 'Sin cédula'} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
         {(bal > 0 || customer.credit_limit > 0) && <><br /><span className="sub">Debe {usd(Math.max(0, bal))}{customer.credit_limit > 0 && ` · límite ${usd(customer.credit_limit)} · disponible ${usd(Math.max(0, customer.credit_limit - bal))}`}</span></>}</div>
-        : <div className="field"><label htmlFor="pcq" style={{ display: 'flex', justifyContent: 'space-between' }}>Cliente <button type="button" className="link" style={{ padding: 0, fontSize: 12.5 }} onClick={() => setNewCust('')}>+ Nuevo cliente</button></label>
+        : <div className="field"><label htmlFor="pcq" style={{ display: 'flex', justifyContent: 'space-between' }}>Cliente <button type="button" className="link" style={{ padding: 0, fontSize: 12.5 }} onClick={() => offline ? needNet('Crear clientes') : setNewCust('')}>+ Nuevo cliente</button></label>
           <input id="pcq" placeholder="Cédula, RIF o nombre (opcional)" autoComplete="off" value={cq} onChange={(e) => setCq(e.target.value)} />
           {cq.trim() && <div className="blist" style={{ marginTop: 6 }}>{cmatch.map((k) => <button key={k.id} className="btn ghost sm" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => pick(k)}>{k.name} · {k.doc || 'sin cédula'}</button>)}
-            {!cmatch.length && cq.trim().length >= 3 && <button className="btn ghost sm" onClick={() => setNewCust(cq.trim())}>Crear cliente «{cq.trim()}»</button>}</div>}</div>}
+            {!cmatch.length && cq.trim().length >= 3 && <button className="btn ghost sm" onClick={() => offline ? needNet('Crear clientes') : setNewCust(cq.trim())}>Crear cliente «{cq.trim()}»</button>}</div>}</div>}
       <div className="field"><label htmlFor="plist">Lista de precios</label><select id="plist" value={list} disabled={!admin} title={admin ? '' : 'La lista la define el cliente; solo el administrador puede cambiarla'} onChange={(e) => setList(e.target.value)}>{co.price_lists.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></div>
       <ul>{lines.map((l) => { const p = prods.get(l.product_id)!; const lp = priceOf(p, list), net = lineNet(p, list, l.discount, sd)
         return <li key={l.product_id}><b style={{ fontSize: 14 }}>{p.name}</b>
@@ -108,11 +112,25 @@ export default function Vender() {
       <div className="sums"><span className="sub">Subtotal</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}<span className="sub">IVA</span><span className="r">{usd(c.iva)}</span><span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
       <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
     </aside>
-    {paying && <PayModal total={c.total} customer={customer} balance={bal} onClose={() => setPaying(false)}
+    {paying && <PayModal total={c.total} customer={customer} balance={bal} offline={offline} onClose={() => setPaying(false)}
       onPaid={async (payments, changeCur) => {
-        const r = await rpc('register_sale', { p: { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, change_currency: changeCur, items: lines, payments } })
-        setPaying(false); clear(); reload(); setDoc(r.id); toast('Venta ' + r.number + ' registrada')
+        const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, items: lines, payments }
+        if (!offline) {
+          try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload(); setDoc(r.id); toast('Venta ' + r.number + ' registrada'); return }
+          catch (e) { if (!isNetErr(e)) throw e }
+        }
+        if (payments.some((x) => x.method === 'credito')) throw new Error('Las ventas a crédito requieren conexión a internet')
+        // sin conexión: guardar en el equipo y mostrar comprobante provisional
+        let pays: Pay[] = []; payments.forEach((x) => { pays = [...pays, addPay(pays, c.total, x.method, x.amount_native, co.rate, co.igtf, x.reference)] })
+        const p: Pending = { client_ref: payload.client_ref, payload, created_at: payload.created_at, preview: { customer: customer?.name || null, rate: co.rate, changeCur,
+          items: lines.map((l) => { const pr = prods.get(l.product_id)!; return { name: pr.name, qty: l.qty, price: lineNet(pr, list, l.discount, sd), taxable: pr.taxable } }),
+          sub: c.sub, iva: c.iva, total: c.total, desc: c.desc, igtf: pays.reduce((a, x) => a + x.igtf, 0), change: pays.reduce((a, x) => a + x.base, 0) - c.total, pays: payments } }
+        enqueue(p)
+        const next = data && { ...data, products: data.products.map((pr) => { const l = lines.find((x) => x.product_id === pr.id); return l ? { ...pr, stock: Number(pr.stock) - l.qty } : pr }) }
+        if (next) { setData(next); saveCache(me!.id, 'pos', next) }
+        setPaying(false); clear(); setPend(p); toast('Sin conexión: venta guardada en el equipo. Se sincroniza al volver internet.')
       }} />}
+    {pend && <OfflineReceipt p={pend} onClose={() => setPend(null)} />}
     {doc && <Receipt saleId={doc} onClose={() => setDoc(null)} />}
     {newCust !== null && <NewCustomer doc={newCust} onClose={() => setNewCust(null)} onDone={(k) => { setNewCust(null); setData((d) => d && { ...d, customers: [...d.customers, k] }); pick(k) }} />}
   </div>

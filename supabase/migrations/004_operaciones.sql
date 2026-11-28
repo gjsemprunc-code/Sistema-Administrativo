@@ -42,7 +42,7 @@ begin
     if si.id is null then raise exception 'El producto no está en la venta'; end if;
     v_left := si.qty - coalesce((select sum(ci.qty) from public.credit_note_items ci join public.credit_notes n on n.id = ci.credit_note_id
                                  where n.sale_id = s.id and ci.product_id = si.product_id), 0);
-    if v_qty > v_left then raise exception 'Solo se pueden devolver % de %', v_left, si.name; end if;
+    if v_qty > v_left then raise exception 'Solo se pueden devolver % de %', replace(regexp_replace(v_left::text, '\.?0+$', ''), '.', ','), si.name; end if;
     v_sub := v_sub + round(si.price * v_qty); v_iva := v_iva + round(round(si.price * v_qty) * si.tax_rate / 100.0);
     v_items := v_items || jsonb_build_object('product_id', si.product_id, 'name', si.name, 'qty', v_qty, 'price', si.price, 'cost', si.cost, 'tax_rate', si.tax_rate);
   end loop;

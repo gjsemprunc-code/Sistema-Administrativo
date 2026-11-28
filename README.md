@@ -23,11 +23,12 @@ Desarrollado por Services Technology · ServTec GS.
 - [x] Aplicación: inventario (productos, código de barras, ajustes, movimientos, importación desde Excel), compras y proveedores, clientes (abonos, límite de crédito, historial, WhatsApp). Prueba de extremo a extremo: 30/30.
 - [x] Aplicación: inicio con alertas e indicadores, gastos, configuración (IVA, IGTF, tope de descuento, mensaje al pie), listas de precios con ajuste masivo, usuarios del comercio y 12 reportes con descarga a Excel. Prueba de extremo a extremo: 39/39.
 - [ ] Logo del comercio en el comprobante (requiere almacenamiento de archivos).
-- [ ] Funcionamiento sin internet (PWA) y publicación.
+- [x] Funcionamiento sin internet (PWA): instalable, abre sin conexión, vende con comprobante provisional, sincroniza al volver internet sin duplicar, y separa las ventas rechazadas. Pruebas: 17/17 + 4/4.
+- [ ] Publicación (Vercel).
 - [ ] Integración con imprenta digital autorizada (SENIAT).
 
 ## Pruebas de extremo a extremo de la aplicación
-`app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30) y `admin-gestion` (39). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
+`app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30), `admin-gestion` (39), `sin-conexion` (17) y `sin-conexion-rechazo` (4). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
 
 ## Cómo probar la base de datos
 ```bash

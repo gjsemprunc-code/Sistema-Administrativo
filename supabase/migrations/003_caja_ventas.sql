@@ -125,7 +125,7 @@ begin
     if pr.id is null or not pr.active then raise exception 'Producto no disponible'; end if;
     v_qty := (it->>'qty')::numeric; v_disc := coalesce((it->>'discount')::numeric, 0);
     if v_qty is null or v_qty <= 0 then raise exception 'Cantidad inválida en %', pr.name; end if;
-    if v_qty > pr.stock then raise exception 'Solo hay % disponibles de %', pr.stock, pr.name; end if;
+    if v_qty > pr.stock then raise exception 'Solo hay % disponibles de %', replace(regexp_replace(pr.stock::text, '\.?0+$', ''), '.', ','), pr.name; end if;
     if v_disc < 0 or v_disc > 100 or (100 - (100 - v_disc) * (100 - v_sd) / 100) > v_max + 0.000001 then
       raise exception '%', 'El descuento supera el máximo permitido (' || trim(to_char(v_max,'FM990D99')) || '%)'; end if;
     v_lp := coalesce((pr.prices->>v_list)::bigint, (pr.prices->>'detal')::bigint);
