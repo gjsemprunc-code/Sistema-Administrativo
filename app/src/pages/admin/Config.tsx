@@ -8,7 +8,7 @@ import UserMenus from '../../ui/UserMenus'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
-  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '' })
+  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '', show_receipt: c.show_receipt !== false })
   const [busy, setBusy] = useState(false); const [list, setList] = useState(false); const [bulk, setBulk] = useState(false)
   const save = async () => {
     const iva = parseFloat(f.iva), md = parseFloat(f.max_discount)
@@ -30,6 +30,7 @@ export default function Config() {
       <Field label="Descuento máximo de los vendedores (%)" id="cf-md"><input id="cf-md" type="number" min={0} max={100} step="0.5" value={f.max_discount} onChange={(e) => setF({ ...f, max_discount: e.target.value })} /></Field></div>
       <p className="note" style={{ marginTop: 8 }}>Confirma con tu contador si debes cobrar IGTF. Se aplica a pagos en efectivo $ y Zelle, solo sobre lo que se aplica a la cuenta.</p>
       <h3 style={{ marginTop: 16 }}>Comprobante</h3>
+      <Field label="Después de cada venta" id="cf-sr"><select id="cf-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo (se puede ver desde el aviso o en Ventas)</option></select></Field>
       <Field label="Mensaje al pie" id="cf-ft"><input id="cf-ft" maxLength={120} placeholder="Gracias por su compra · Cambios en 7 días con este ticket" value={f.receipt_footer} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></Field>
       <button className="btn" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar configuración'}</button></div>
     <div className="panel"><h3>Logo del comercio</h3><LogoPicker companyId={c.id} path={c.logo_path} onChange={() => refresh()} />

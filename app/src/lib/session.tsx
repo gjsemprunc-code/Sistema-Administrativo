@@ -5,7 +5,7 @@ import { isNetErr, bindUser, onSyncNotice } from './offline'
 export type Company = {
   id: string; name: string; rif: string; prefix: string; rate: number; rate_at: string | null; iva: number; igtf: boolean
   taxpayer: string; max_discount: number; receipt_footer: string | null; status: string; plan: string; price_lists: { key: string; name: string }[]
-  phone: string | null; address: string | null; business_type: string; rate_auto?: boolean; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
+  phone: string | null; address: string | null; business_type: string; rate_auto?: boolean; show_receipt?: boolean; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
 }
 export type Me = { id: string; name: string; username: string; role: 'super' | 'admin' | 'empleado'; must_change_password: boolean; menus?: string[] | null; company: Company | null }
 

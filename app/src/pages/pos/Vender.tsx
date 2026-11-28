@@ -117,7 +117,7 @@ export default function Vender() {
       onPaid={async (payments, changeCur) => {
         const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, items: lines, payments }
         if (!offline) {
-          try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload(); setDoc(r.id); toast('Venta ' + r.number + ' registrada'); return }
+          try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload(); if (co.show_receipt === false) toast('Venta ' + r.number + ' registrada', { label: 'Ver comprobante', onClick: () => setDoc(r.id) }); else { setDoc(r.id); toast('Venta ' + r.number + ' registrada') } return }
           catch (e) { if (!isNetErr(e)) { if (/tasa/i.test((e as Error).message)) { await refresh(); throw new Error('La tasa del día cambió y ya se actualizó. Revisa los montos y vuelve a cobrar.') } throw e } }
         }
         if (payments.some((x) => x.method === 'credito')) throw new Error('Las ventas a crédito requieren conexión a internet')
@@ -129,7 +129,8 @@ export default function Vender() {
         enqueue(p)
         const next = data && { ...data, products: data.products.map((pr) => { const l = lines.find((x) => x.product_id === pr.id); return l ? { ...pr, stock: Number(pr.stock) - l.qty } : pr }) }
         if (next) { setData(next); saveCache(me!.id, 'pos', next) }
-        setPaying(false); clear(); setPend(p); toast('Sin conexión: venta guardada en el equipo. Se sincroniza al volver internet.')
+        setPaying(false); clear()
+        if (co.show_receipt === false) toast('Sin conexión: venta guardada en el equipo', { label: 'Ver comprobante', onClick: () => setPend(p) }); else { setPend(p); toast('Sin conexión: venta guardada en el equipo. Se sincroniza al volver internet.') }
       }} />}
     {pend && <OfflineReceipt p={pend} onClose={() => setPend(null)} />}
     {doc && <Receipt saleId={doc} onClose={() => setDoc(null)} />}

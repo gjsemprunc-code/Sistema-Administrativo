@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { logoUrl, uploadLogo, removeLogo } from '../lib/logo'
 
 // ---------- avisos (toast) ----------
-const ToastCtx = createContext<(m: string) => void>(() => {})
+export type ToastAction = { label: string; onClick: () => void }
+const ToastCtx = createContext<(m: string, action?: ToastAction) => void>(() => {})
 export const useToast = () => useContext(ToastCtx)
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [msg, setMsg] = useState(''); const [on, setOn] = useState(false); const t = useRef<number | undefined>(undefined)
-  const show = useCallback((m: string) => { setMsg(m); setOn(true); window.clearTimeout(t.current); t.current = window.setTimeout(() => setOn(false), 2800) }, [])
-  return <ToastCtx.Provider value={show}>{children}<div className={'toast' + (on ? ' on' : '')} role="status">{msg}</div></ToastCtx.Provider>
+  const [msg, setMsg] = useState(''); const [act, setAct] = useState<ToastAction | null>(null); const [on, setOn] = useState(false); const t = useRef<number | undefined>(undefined)
+  const show = useCallback((m: string, action?: ToastAction) => { setMsg(m); setAct(action || null); setOn(true); window.clearTimeout(t.current); t.current = window.setTimeout(() => setOn(false), action ? 7000 : 2800) }, [])
+  return <ToastCtx.Provider value={show}>{children}<div className={'toast' + (on ? ' on' : '') + (act ? ' act' : '')} role="status"><span>{msg}</span>{act && on && <button className="toast-btn" onClick={() => { setOn(false); act.onClick() }}>{act.label}</button>}</div></ToastCtx.Provider>
 }
 
 // ---------- ventana modal ----------
