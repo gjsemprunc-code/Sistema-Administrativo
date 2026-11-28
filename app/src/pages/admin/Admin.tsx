@@ -4,6 +4,7 @@ import { useSession } from '../../lib/session'
 import { num, fdate, ftime, usd } from '../../lib/format'
 import { Modal, useToast, useLoad, Loading } from '../../ui/kit'
 import { fetchAll } from '../../lib/data'
+import { canSee } from '../../lib/menus'
 
 /** Tasa del día: el administrador la cambia; el vendedor solo la consulta. */
 export function RateModal({ onClose }: { onClose: () => void }) {
@@ -67,7 +68,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
     <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} ventas · Bs {num(today / 100 * c.rate)}</em></div>
       <div className="kpi"><small>Vendido este mes</small><span className="num">{usd(month)}</span><em>neto de devoluciones</em></div>
       <div className="kpi"><small>Cuentas por cobrar</small><span className="num">{usd(recv)}</span><em>ventas a crédito</em></div>
-      <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes</em></div></div>
+      {canSee(me, 'compras') && <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes</em></div>}</div>
     <div className="cols"><div className="panel"><h3>Ventas de los últimos 14 días</h3><div className="bars">{days.map((x, i) => <div key={i} className={i === 13 ? 'today' : ''} style={{ height: Math.max(0, x.v) / mx * 100 + '%' }} title={`${fdate(x.d)}: ${usd(x.v)}`}><span>{i % 2 === 1 || i === 13 ? x.d.getDate() : ''}</span></div>)}</div><p className="note" style={{ marginTop: 28 }}>Hoy en amarillo. Pasa el cursor por una barra para ver el monto.</p></div>
       <div className="panel"><h3>Más vendidos del mes</h3><div className="blist">{tl.map(([n, v]) => <div className="brow" key={n}><span>{n}</span><b className="r">{usd(v)}</b><i><b style={{ width: Math.max(0, v) / tm * 100 + '%' }} /></i></div>)}{!tl.length && <p className="empty">Sin ventas este mes.</p>}</div></div></div>
   </>

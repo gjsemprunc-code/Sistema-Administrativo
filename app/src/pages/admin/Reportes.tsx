@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { sb, rpc } from '../../lib/supabase'
+import { rpc } from '../../lib/supabase'
+import { canSee } from '../../lib/menus'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, type Method } from '../../lib/pos'
-import { fetchAll, downloadCsv, audit } from '../../lib/data'
+import { downloadCsv, audit } from '../../lib/data'
 import { useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
 
@@ -12,20 +13,12 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 
 async function load(from: string, to: string) {
   const a = new Date(from + 'T00:00').toISOString(), b = new Date(new Date(to + 'T00:00').getTime() + 864e5).toISOString()
-  const [sales, credits, purchases, expenses, shifts, users, customers, suppliers] = await Promise.all([
-    fetchAll(() => sb.from('sales').select('id,number,created_at,user_id,customer_id,subtotal,iva,total,igtf,discount,sale_items(name,qty,price,cost,tax_rate),payments(method,amount_native,usd)').gte('created_at', a).lt('created_at', b).order('created_at')),
-    fetchAll(() => sb.from('credit_notes').select('id,number,created_at,customer_id,subtotal,iva,total,credit_note_items(name,qty,price,cost,tax_rate)').gte('created_at', a).lt('created_at', b).order('created_at')),
-    fetchAll(() => sb.from('purchases').select('number,created_at,supplier_id,supplier_doc,total,status').gte('created_at', a).lt('created_at', b).order('created_at')),
-    fetchAll(() => sb.from('expenses').select('created_at,kind,category,description,user_id,usd').gte('created_at', a).lt('created_at', b).order('created_at')),
-    fetchAll(() => sb.from('shifts').select('user_id,opened_at,closed_at,closed_by,expected,counted').eq('status', 'cerrado').gte('closed_at', a).lt('closed_at', b).order('closed_at')),
-    fetchAll(() => sb.from('profiles').select('id,name')), fetchAll(() => sb.from('customers').select('id,name,doc,phone')), fetchAll(() => sb.from('suppliers').select('id,name')),
-  ])
-  return { sales, credits, purchases, expenses, shifts, users, customers, suppliers }
+  // El servidor solo entrega los datos si la sección Reportes está habilitada para este usuario.
+  return rpc<{ sales: any[]; credits: any[]; purchases: any[]; expenses: any[]; shifts: any[]; users: any[]; customers: any[]; suppliers: any[] }>('report_range', { p_from: a, p_to: b })
 }
 async function loadNow() {
-  const [p, c, b, k] = await Promise.all([fetchAll(() => sb.from('products').select('id,code,name,category,stock,prices,active').order('name')), rpc<any[]>('product_costs'), rpc<any[]>('customer_balances'), fetchAll(() => sb.from('customers').select('id,name,doc,phone'))])
-  const cost = new Map(c.map((x) => [x.id, Number(x.cost)])); const bal = new Map(b.map((x) => [x.customer_id, Number(x.balance)]))
-  return { products: p.map((x: any) => ({ ...x, cost: cost.get(x.id) || 0 })), customers: k.map((x: any) => ({ ...x, balance: bal.get(x.id) || 0 })) }
+  const r = await rpc<{ products: any[]; customers: any[] }>('report_now')
+  return { products: r.products.map((x) => ({ ...x, cost: Number(x.cost) || 0 })), customers: r.customers.map((x) => ({ ...x, balance: Number(x.balance) || 0 })) }
 }
 
 const LIST: [string, string, boolean?][] = [['dia', 'Ventas por día'], ['producto', 'Por producto'], ['metodo', 'Por método de pago'], ['vendedor', 'Por vendedor'], ['libro', 'Libro de ventas'], ['utilidad', 'Utilidad neta'],
@@ -88,7 +81,7 @@ export default function Reportes() {
   const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
     downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await audit(co.id, 'Descargó el reporte ' + title); toast('Descargando ' + title) }
   return <>
-    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
+    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => id !== 'compras' || canSee(me, 'compras')).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
     <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
       <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>
