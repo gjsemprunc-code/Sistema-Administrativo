@@ -8,7 +8,7 @@ begin
   -- helper: actuar como un usuario
   -- (se repite set_config + set local role en cada bloque)
   ---------------- SUPER: crear comercio y usuarios ----------------
-  perform set_config('request.jwt.claims', json_build_object('sub',sup,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',sup,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   j := public.create_company('{"name":"Ferretería Prueba","business_type":"Ferretería","rif":"J-1","plan":"pro","prefix":"f-t!","admin_name":"Andrés Admin","admin_username":"test.ferre.admin"}');
   c := (j->>'company_id')::uuid; r := r || ' | comercio creado, clave de ' || length(j->>'password') || ' caracteres';
   r := r || ' | prefijo saneado: ' || (select prefix from public.companies where id = c);
@@ -19,7 +19,7 @@ begin
   r := r || ' | usuario Auth confirmado con identidad: ' || (select count(*) from auth.identities where user_id = ven) || ', correo ' || (select email from auth.users where id = ven);
 
   ---------------- ADMIN: configuración, catálogo ----------------
-  perform set_config('request.jwt.claims', json_build_object('sub',adm,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',adm,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   perform public.set_rate(250); perform public.update_settings('{"igtf":true,"taxpayer":"especial","max_discount":10}');
   insert into public.products(company_id,code,name,cost,prices,taxable,stock) values (c,'1000','Martillo',520,'{"detal":850,"mayor":748}',true,25) returning id into p1;
   insert into public.products(company_id,code,name,cost,prices,taxable,stock) values (c,'1001','Aceite',255,'{"detal":320,"mayor":282}',true,14) returning id into p2;
@@ -30,7 +30,7 @@ begin
   execute 'reset role';
 
   ---------------- VENDEDOR: turno y ventas ----------------
-  perform set_config('request.jwt.claims', json_build_object('sub',ven,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ven,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.register_sale(jsonb_build_object('items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1)),'payments','[]'::jsonb)); r := r || ' | VENDIÓ SIN TURNO'; exception when others then r := r || ' | sin turno no vende: OK'; end;
   perform public.open_shift(20, 500);
   -- 1) IVA: 2 aceites a $3.20 + 16% = 742; pago exacto en Bs
@@ -76,7 +76,7 @@ begin
   execute 'reset role';
 
   ---------------- ADMIN: devolución, compra, conciliación ----------------
-  perform set_config('request.jwt.claims', json_build_object('sub',adm,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',adm,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.create_credit_note(jsonb_build_object('sale_id',sale,'items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1)),'reason','Defectuoso','refund_method','usd')); r := r || ' | CRÉDITO REINTEGRADO EN EFECTIVO'; exception when others then r := r || ' | venta a crédito no reintegra efectivo: OK'; end;
   v := public.create_credit_note(jsonb_build_object('sale_id',sale,'items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1)),'reason','Defectuoso','refund_method','saldo'));
   r := r || ' | nota ' || (v->>'number') || ', deuda queda ' || public.customer_balance(k) || ', venta ' || (select status from public.sales where id = sale);
@@ -91,11 +91,11 @@ begin
   execute 'reset role';
 
   ---------------- SUPER: suspender y reiniciar clave ----------------
-  perform set_config('request.jwt.claims', json_build_object('sub',sup,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',sup,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   j := public.reset_password(ven); r := r || ' | nueva clave generada (' || length(j->>'password') || ' car.)';
   perform public.set_company_status(c, 'suspendido');
   execute 'reset role';
-  perform set_config('request.jwt.claims', json_build_object('sub',ven,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ven,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.open_shift(0,0); r := r || ' | SUSPENDIDO OPERA'; exception when others then r := r || ' | comercio suspendido no opera: OK'; end;
   r := r || ' | whoami suspendido: ' || coalesce(public.whoami()::text, 'nulo');
   execute 'reset role';

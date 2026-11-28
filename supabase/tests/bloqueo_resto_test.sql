@@ -10,13 +10,13 @@ begin
   insert into public.products(company_id,code,name,cost,prices,taxable,stock) values (c,'1','Martillo',520,'{"detal":850}',true,25) returning id into p1;
   insert into public.customers(company_id,name) values (c,'Cliente') returning id into k;
   -- el vendedor dos vende con todo habilitado
-  perform set_config('request.jwt.claims', json_build_object('sub',ue2,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ue2,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   perform public.open_shift(0,0); perform public.register_sale(jsonb_build_object('items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1)),'payments',jsonb_build_array(jsonb_build_object('method','usd','amount_native',10))));
   execute 'reset role';
 
   -- ===== vendedor uno con solo "Vender" =====
   update public.profiles set menus = '["vender"]' where id = ue;
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.products; r := r||' | solo Vender: ve productos '||n;
   select count(*) into n from public.customers; r := r||', clientes '||n;
   perform public.open_shift(0,0); v := public.register_sale(jsonb_build_object('items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1)),'payments',jsonb_build_array(jsonb_build_object('method','usd','amount_native',10)))); r := r||', abre turno y vende: OK';
@@ -31,7 +31,7 @@ begin
 
   -- ===== vendedor uno con solo "Caja" =====
   update public.profiles set menus = '["caja"]' where id = ue;
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.products; r := r||' | solo Caja: ve productos '||n;
   begin perform public.register_sale(jsonb_build_object('items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1)),'payments',jsonb_build_array(jsonb_build_object('method','usd','amount_native',10)))); r := r||' | VENDIÓ SIN VENDER'; exception when others then r := r||' | no vende sin Vender: OK'; end;
   select count(*) into n from public.shifts; r := r||' | ve su turno: '||n;
@@ -40,7 +40,7 @@ begin
 
   -- ===== administrador con solo "Inicio" =====
   update public.profiles set menus = '["inicio"]' where id = ua;
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.sales; r := r||' | admin solo Inicio: ve ventas '||n;
   select count(*) into n from public.product_costs(); r := r||', costos '||n;
   select count(*) into n from public.stock_moves; r := r||', movimientos '||n;
@@ -54,7 +54,7 @@ begin
 
   -- ===== administrador con "Ventas" (sin Inventario/Vender) =====
   update public.profiles set menus = '["ventas"]' where id = ua;
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.sales; r := r||' | admin solo Ventas: ve ventas '||n;
   select count(*) into n from public.products; r := r||', productos '||n;
   select count(*) into n from public.receipts; r := r||', abonos '||n;
@@ -62,7 +62,7 @@ begin
 
   -- ===== administrador con "Usuarios" y "Configuración" =====
   update public.profiles set menus = '["usuarios","config"]' where id = ua;
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   perform public.create_user(c,'Nuevo Vendedor','t.r.nuevo','empleado'); r := r||' | con Usuarios crea usuarios: OK';
   perform public.update_settings('{"iva":16}'); r := r||', con Configuración guarda: OK';
   select count(*) into n from public.product_costs(); r := r||', costos para precios: '||n;

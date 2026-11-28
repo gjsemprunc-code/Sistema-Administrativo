@@ -10,7 +10,7 @@ begin
   insert into public.purchases(company_id,number,supplier_id,total,status,user_id) values (ca,'C-1',sp,1000,'pendiente',ua);
 
   -- con todo habilitado
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.purchases; r := r||' | habilitado: ve compras '||n;
   j := public.report_range(now() - interval '1 day', now() + interval '1 day'); r := r||', reporte trae compras '||jsonb_array_length(j->'purchases');
   j := public.report_now(); r := r||', productos con costo '||(j->'products'->0->>'cost');
@@ -18,7 +18,7 @@ begin
 
   -- se bloquean Compras y Reportes al administrador (menú personal)
   update public.profiles set menus = '["inicio","vender","ventas","inventario"]' where id = ua;
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.purchases; r := r||' | bloqueado: ve compras '||n;
   select count(*) into n from public.suppliers; r := r||', proveedores '||n;
   begin insert into public.suppliers(company_id,name) values (ca,'Otro'); r := r||' | CREÓ PROVEEDOR'; exception when others then r := r||' | no crea proveedores: OK'; end;
@@ -30,15 +30,15 @@ begin
 
   -- bloqueo a nivel comercio (y menú personal sin restricción)
   update public.profiles set menus = null where id = ua; update public.companies set menus = '{"admin":["inicio","reportes"],"empleado":["vender"]}' where id = ca;
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.purchases; r := r||' | comercio sin Compras: ve compras '||n;
   j := public.report_range(now() - interval '1 day', now() + interval '1 day'); r := r||', reporte sí, sin compras: '||jsonb_array_length(j->'purchases');
   execute 'reset role';
 
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.report_now(); r := r||' | VENDEDOR VIO REPORTES'; exception when others then r := r||' | vendedor sin reportes: OK'; end;
   execute 'reset role';
-  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   select count(*) into n from public.purchases where company_id = ca; r := r||' | super ve compras: '||n;
   execute 'reset role';
   raise exception 'RESULTADO:%', r;

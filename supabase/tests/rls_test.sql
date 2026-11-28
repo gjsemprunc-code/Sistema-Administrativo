@@ -17,7 +17,7 @@ begin
   insert into public.customers(company_id,name) values (ca,'Cliente A'),(cb,'Cliente B');
 
   -- ===== Vendedor del comercio A =====
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from public.products; r := r || ' | vendedorA ve productos: '||n;
   select count(*) into n from public.products where company_id = cb; r := r || ' | vendedorA ve productos de B: '||n;
@@ -35,7 +35,7 @@ begin
   execute 'reset role';
 
   -- ===== Administrador del comercio A =====
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from public.products; r := r || ' | adminA ve productos: '||n;
   select count(*) into n from public.product_costs(); r := r || ' | adminA ve costos de: '||n;
@@ -47,14 +47,14 @@ begin
   execute 'reset role';
 
   -- ===== Super admin =====
-  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from public.companies where id in (ca,cb); r := r || ' | super ve comercios: '||n;
   execute 'reset role';
 
   -- ===== Comercio suspendido =====
   update public.companies set status='suspendido' where id=ca;
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from public.products; r := r || ' | suspendido ve productos: '||n;
   execute 'reset role';

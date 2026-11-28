@@ -12,14 +12,14 @@ begin
     (ua,ca,'admin','Admin A','test.logo.a'),(ue,ca,'empleado','Vendedor A','test.logo.e'),(us,null,'super','Super','test.logo.s');
 
   -- vendedor A
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   begin insert into storage.objects(bucket_id,name) values ('logos', ca||'/logo-1.png'); r := r||' | VENDEDOR SUBIÓ LOGO'; exception when others then r := r||' | vendedor no sube logo: OK'; end;
   begin perform public.set_company_logo(ca, null); r := r||' | VENDEDOR CAMBIÓ LOGO'; exception when others then r := r||' | vendedor no cambia logo: OK'; end;
   execute 'reset role';
 
   -- administrador A
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   begin insert into storage.objects(bucket_id,name) values ('logos', ca||'/logo-2.png'); r := r||' | adminA sube en su carpeta: OK'; exception when others then r := r||' | adminA NO PUDO subir: '||sqlerrm; end;
   begin insert into storage.objects(bucket_id,name) values ('logos', cb||'/logo-3.png'); r := r||' | ADMIN A SUBIÓ EN B'; exception when others then r := r||' | adminA no sube en B: OK'; end;
@@ -32,7 +32,7 @@ begin
   execute 'reset role';
 
   -- super admin
-  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   begin insert into storage.objects(bucket_id,name) values ('logos', cb||'/logo-5.png'); perform public.set_company_logo(cb, cb||'/logo-5.png'); r := r||' | super asigna logo a B: OK'; exception when others then r := r||' | SUPER NO PUDO: '||sqlerrm; end;
   execute 'reset role';

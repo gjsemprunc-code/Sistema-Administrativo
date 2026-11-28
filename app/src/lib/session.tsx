@@ -14,6 +14,7 @@ type Ctx = {
   login: (user: string, pass: string) => Promise<void>
   logout: (why?: string) => Promise<void>
   refresh: () => Promise<void>
+  aal: { current: string | null; next: string | null }
 }
 const SessionCtx = createContext<Ctx>(null as any)
 export const useSession = () => useContext(SessionCtx)
@@ -24,10 +25,14 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
   const [me, setMe] = useState<Me | null>(null)
   const [loading, setLoading] = useState(true)
   const idle = useRef<number | undefined>(undefined); const last = useRef('')
+  const [aal, setAal] = useState<{ current: string | null; next: string | null }>({ current: null, next: null })
+  const readAal = useCallback(async () => { const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); const v = { current: data?.currentLevel ?? null, next: data?.nextLevel ?? null }
+    setAal((o) => (o.current === v.current && o.next === v.next ? o : v)) }, [])
 
   const refresh = useCallback(async () => {
     const { data } = await sb.auth.getSession()
     if (!data.session) { setMe(null); return }
+    await readAal().catch(() => {})
     const key = 'cc:me:' + data.session.user.id
     let w: Me | null = null
     try { w = await rpc<Me | null>('whoami') } catch (e) {
@@ -38,7 +43,7 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
     if (js === last.current) return                       // sin cambios: no se vuelve a dibujar todo
     const prev = last.current ? (JSON.parse(last.current) as Me) : null; last.current = js; setMe(w)
     if (prev?.company && w.company && Number(prev.company.rate) !== Number(w.company.rate)) onNotice('La tasa del día cambió a Bs ' + Number(w.company.rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-  }, [onNotice])
+  }, [onNotice, readAal])
 
   // la tasa y los permisos se vuelven a consultar cada 3 minutos y al volver a la aplicación
   useEffect(() => {
@@ -74,5 +79,5 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
     await refresh()
   }, [refresh])
 
-  return <SessionCtx.Provider value={{ me, loading, login, logout, refresh }}>{children}</SessionCtx.Provider>
+  return <SessionCtx.Provider value={{ me, loading, login, logout, refresh, aal }}>{children}</SessionCtx.Provider>
 }

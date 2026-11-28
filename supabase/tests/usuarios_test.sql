@@ -12,7 +12,7 @@ begin
   insert into public.shifts(company_id,user_id) values (ca,ue);
   insert into public.audit_log(company_id,user_id,action) values (ca,ue2,'Cambió su contraseña');
 
-  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.update_user(ue,'Vendedora A','empleado'); r := r||' | admin edita nombre de su vendedor: OK'; exception when others then r := r||' | ADMIN NO PUDO EDITAR: '||sqlerrm; end;
   begin perform public.update_user(ue,'Vendedora A','admin'); r := r||' | ADMIN ASCENDIÓ A VENDEDOR'; exception when others then r := r||' | admin no cambia roles: OK'; end;
   begin perform public.update_user(ub,'X','empleado'); r := r||' | ADMIN EDITÓ USUARIO DE B'; exception when others then r := r||' | admin no edita usuarios de B: OK'; end;
@@ -23,11 +23,11 @@ begin
   r := r||' | perfil borrado: '||(not exists(select 1 from public.profiles where id=ue2))::text||' | cuenta borrada: '||(not exists(select 1 from auth.users where id=ue2))::text
         ||' | actividad conservada: '||(select action from public.audit_log where action like 'Cambió su contraseña [t.u.e2]' limit 1);
 
-  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',ue,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.update_user(ue2,'X','empleado'); r := r||' | VENDEDOR EDITÓ'; exception when others then r := r||' | vendedor no edita usuarios: OK'; end;
   execute 'reset role';
 
-  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',us,'role','authenticated','aal','aal2')::text, true); execute 'set local role authenticated';
   begin perform public.update_user(ub,'Vend B','admin'); r := r||' | super cambia rol: OK'; exception when others then r := r||' | SUPER NO PUDO: '||sqlerrm; end;
   begin perform public.update_user(us,'Super','admin'); r := r||' | SUPER SE EDITÓ A SÍ MISMO'; exception when others then r := r||' | super no se modifica a sí mismo: OK'; end;
   execute 'reset role';

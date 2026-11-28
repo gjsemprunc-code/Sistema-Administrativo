@@ -3,6 +3,7 @@ import { SessionProvider, useSession } from './lib/session'
 import { ToastProvider, useToast, UpdateBanner } from './ui/kit'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
+import { MfaChallenge, MfaSetup, MfaPanel } from './pages/Mfa'
 import Shell, { type View } from './pages/Shell'
 import { SuperPanel, SuperComercios, SuperUsuarios, SuperActividad } from './pages/super/Super'
 import { AdminInicio, RateModal, Pendiente } from './pages/admin/Admin'
@@ -17,9 +18,11 @@ import Config, { Usuarios } from './pages/admin/Config'
 import Reportes from './pages/admin/Reportes'
 
 function Routes() {
-  const { me, loading } = useSession(); const [rate, setRate] = useState(false)
+  const { me, loading, aal } = useSession(); const [rate, setRate] = useState(false)
   if (loading) return <p className="empty" style={{ padding: 24 }}>Cargando…</p>
   if (!me) return <Login />
+  if (aal.next === 'aal2' && aal.current !== 'aal2') return <MfaChallenge />          // tiene verificación: falta el código
+  if (me.role === 'super' && aal.next !== 'aal2' && navigator.onLine) return <MfaSetup forced />   // super admin: obligatoria
   if (me.must_change_password) return <ChangePassword forced />
   const P = (w: string) => () => <Pendiente what={w} />
   const views: View[] = [
@@ -38,7 +41,7 @@ function Routes() {
     { id: 'reportes', label: 'Reportes', roles: ['admin'], render: () => <Reportes /> },
     { id: 'usuarios', label: 'Usuarios', roles: ['admin'], render: () => <Usuarios /> },
     { id: 'config', label: 'Configuración', roles: ['admin'], render: () => <Config /> },
-    { id: 'cuenta', label: 'Mi cuenta', roles: ['super', 'admin', 'empleado'], render: () => <ChangePassword /> },
+    { id: 'cuenta', label: 'Mi cuenta', roles: ['super', 'admin', 'empleado'], render: () => <><ChangePassword /><MfaPanel /></> },
   ]
   return <><Shell views={views} onRate={() => setRate(true)} />{rate && <RateModal onClose={() => setRate(false)} />}</>
 }
