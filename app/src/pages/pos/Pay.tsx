@@ -1,0 +1,51 @@
+import { useState } from 'react'
+import { useSession } from '../../lib/session'
+import { usd, bs, num } from '../../lib/format'
+import { METHODS, M, NEEDREF, FX, addPay, suggest, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
+import { Modal, useToast } from '../../ui/kit'
+
+export default function PayModal({ total, customer, balance, onClose, onPaid }: {
+  total: number; customer: Customer | null; balance: number; onClose: () => void
+  onPaid: (payments: { method: Method; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES') => Promise<void>
+}) {
+  const { me } = useSession(); const co = me!.company!; const toast = useToast()
+  const [pays, setPays] = useState<Pay[]>([]); const [m, setM] = useState<Method>('usd'); const [vcur, setVcur] = useState<'USD' | 'VES'>('USD'); const [busy, setBusy] = useState(false)
+  const paid = pays.reduce((a, p) => a + p.base, 0), rem = total - paid, igtf = pays.reduce((a, p) => a + p.igtf, 0)
+  const [amt, setAmt] = useState(() => suggest(total, 'usd', co.rate, co.igtf)); const [ref, setRef] = useState('')
+  const pickM = (k: Method) => { setM(k); setAmt(suggest(rem, k, co.rate, co.igtf)); setRef('') }
+  const fx = co.igtf && FX.includes(m)
+  const add = () => {
+    const v = parseFloat(amt); if (!(v > 0)) return toast('Escribe un monto')
+    if ((m === 'pm' || m === 'zelle') && ref.trim().length < 4) return toast('Escribe la referencia del pago (mínimo 4 dígitos)')
+    if (m === 'credito') {
+      if (!customer) return toast('Para vender a crédito selecciona un cliente')
+      const p = addPay(pays, total, m, v, co.rate, co.igtf)
+      const disp = customer.credit_limit - balance - pays.filter((x) => x.method === 'credito').reduce((a, x) => a + x.base, 0)
+      if (customer.credit_limit > 0 && p.base > disp) return toast(`Supera el límite de crédito de ${customer.name}. Disponible: ${usd(Math.max(0, disp))}`)
+    }
+    const p = addPay(pays, total, m, v, co.rate, co.igtf, ref.trim() || undefined); const next = [...pays, p]; setPays(next)
+    const r2 = total - next.reduce((a, x) => a + x.base, 0); setAmt(suggest(r2, m, co.rate, co.igtf)); setRef('')
+  }
+  const confirm = async () => {
+    setBusy(true)
+    try { await onPaid(pays.map((p) => ({ method: p.method, amount_native: p.amount_native, reference: p.reference })), vcur) }
+    catch (e: any) { toast(e.message); setBusy(false) }
+  }
+  return <Modal title="Cobrar" onClose={busy ? () => {} : onClose}>
+    <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>
+    <div className="pms">{METHODS.map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>
+    {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
+    {fx && <p className="note">Pago en divisas: se suma el IGTF de 3% sobre lo que se aplica a la cuenta (no sobre el vuelto).</p>}
+    <div className="fgrid" style={{ alignItems: 'end' }}>
+      <div className="field"><label htmlFor="pamt">Monto en {M[m].cur === 'USD' ? 'dólares' : 'bolívares'}{fx ? ' (incluye IGTF)' : ''}</label><input id="pamt" type="number" step="0.01" min={0} inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} /></div>
+      {NEEDREF.includes(m) && <div className="field"><label htmlFor="pref">Referencia {m === 'pos' ? '(lote o aprobación)' : '(últimos 6 dígitos)'}</label><input id="pref" inputMode="numeric" maxLength={12} value={ref} onChange={(e) => setRef(e.target.value)} /></div>}
+      <button className="btn" onClick={add} disabled={m === 'credito' && !customer}>Agregar pago</button>
+    </div>
+    <table><tbody>{pays.map((p, i) => <tr key={i}><td>{M[p.method].n}{p.reference && <><br /><span className="sub">Ref. {p.reference}</span></>}{p.igtf > 0 && <><br /><span className="sub">incluye IGTF {usd(p.igtf)}</span></>}</td>
+      <td className="r"><b>{fmtNative(p.amount_native, p.method)}</b></td><td className="r"><button className="x" style={{ width: 30, height: 30, fontSize: 16 }} aria-label="Quitar pago" onClick={() => setPays(pays.filter((_, j) => j !== i))}>×</button></td></tr>)}
+      {!pays.length && <tr><td className="empty">Puedes combinar varios métodos de pago.</td></tr>}</tbody></table>
+    <div className={'pstat ' + (rem > 0 ? 'due' : 'okk')}>{rem > 0 ? <>Falta <b>{bs(rem, co.rate)}</b> · {usd(rem)}</> : rem < 0 ? <>Vuelto <b>{vcur === 'USD' ? usd(-rem) : bs(-rem, co.rate)}</b>
+      <button className={'chip' + (vcur === 'USD' ? ' on' : '')} onClick={() => setVcur('USD')}>En $</button><button className={'chip' + (vcur === 'VES' ? ' on' : '')} onClick={() => setVcur('VES')}>En Bs</button></> : 'Pago completo'}</div>
+    <button className="btn big" disabled={rem > 0 || busy} onClick={confirm}>{busy ? 'Registrando…' : 'Registrar venta'}</button>
+  </Modal>
+}

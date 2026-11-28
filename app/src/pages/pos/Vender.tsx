@@ -1,0 +1,145 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { sb, rpc } from '../../lib/supabase'
+import { useSession } from '../../lib/session'
+import { usd, bs, ftime } from '../../lib/format'
+import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc } from '../../lib/pos'
+import { useToast, Loading, Modal, Field } from '../../ui/kit'
+import PayModal from './Pay'
+import Receipt from './Receipt'
+
+type Held = { id: string; payload: { lines: Line[]; customer: string | null; list: string; sd: number }; created_at: string }
+
+async function load(uid: string) {
+  const [p, k, s, h] = await Promise.all([
+    sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,active').eq('active', true).order('name'),
+    sb.from('customers').select('id,name,doc,phone,price_list,credit_limit').order('name'),
+    sb.from('shifts').select('id,opened_at').eq('user_id', uid).eq('status', 'abierto').maybeSingle(),
+    sb.from('held_sales').select('id,payload,created_at').eq('user_id', uid).order('created_at'),
+  ])
+  for (const r of [p, k, s, h]) if (r.error) throw new Error(r.error.message)
+  return { products: p.data as Product[], customers: k.data as Customer[], shift: s.data as { id: string } | null, held: h.data as Held[] }
+}
+
+export default function Vender() {
+  const { me } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
+  const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null); const [err, setErr] = useState('')
+  const reload = () => load(me!.id).then(setData).catch((e) => setErr(e.message))
+  useEffect(() => { reload() }, []) // eslint-disable-line
+  const [lines, setLines] = useState<Line[]>([]); const [cust, setCust] = useState<string | null>(null); const [list, setList] = useState('detal'); const [sd, setSd] = useState(0)
+  const [q, setQ] = useState(''); const [cat, setCat] = useState('todos'); const [cq, setCq] = useState(''); const [paying, setPaying] = useState(false); const [doc, setDoc] = useState<string | null>(null)
+  const [newCust, setNewCust] = useState<string | null>(null); const [bal, setBal] = useState(0); const qRef = useRef<HTMLInputElement>(null)
+  const prods = useMemo(() => new Map((data?.products || []).map((p) => [p.id, p])), [data])
+  const maxD = admin ? 100 : co.max_discount
+  const customer = data?.customers.find((k) => k.id === cust) || null
+  useEffect(() => { if (cust) rpc<number>('customer_balance', { p_customer: cust }).then((b) => setBal(Number(b))).catch(() => setBal(0)); else setBal(0) }, [cust])
+
+  if (!data) return <Loading error={err} />
+  if (!data.shift) return <OpenShift onDone={reload} />
+  if (!co.rate) return <div className="pstat due">El comercio no tiene tasa configurada. {admin ? 'Actualízala con el botón amarillo de arriba.' : 'Pide al administrador que la configure.'}</div>
+
+  const cats = [...new Set(data.products.map((p) => p.category))]
+  const ql = q.toLowerCase().trim()
+  const shown = data.products.filter((p) => (cat === 'todos' || p.category === cat) && (!ql || `${p.name} ${p.code} ${p.barcode || ''}`.toLowerCase().includes(ql)))
+  const inCart = (id: string) => lines.find((l) => l.product_id === id)?.qty || 0
+  const c = cartCalc(lines, prods, list, sd, co.iva); const n = lines.reduce((a, l) => a + l.qty, 0)
+
+  const add = (p: Product) => {
+    if (inCart(p.id) >= Number(p.stock)) return toast('No hay más existencia de ' + p.name)
+    setLines((ls) => ls.some((l) => l.product_id === p.id) ? ls.map((l) => l.product_id === p.id ? { ...l, qty: l.qty + 1 } : l) : [...ls, { product_id: p.id, qty: 1, discount: 0 }])
+  }
+  const setQty = (id: string, v: number) => {
+    const p = prods.get(id)!; if (!(v > 0)) v = 1
+    if (v > Number(p.stock)) { v = Number(p.stock); toast(`Solo hay ${p.stock} disponibles de ${p.name}`) }
+    setLines((ls) => ls.map((l) => l.product_id === id ? { ...l, qty: v } : l))
+  }
+  const dec = (id: string) => setLines((ls) => ls.flatMap((l) => l.product_id !== id ? [l] : l.qty > 1 ? [{ ...l, qty: l.qty - 1 }] : []))
+  const discOk = (a: number, b: number) => { if (a < 0 || b < 0 || a > 100 || b > 100) { toast('El descuento debe estar entre 0 y 100%'); return false } if (combDisc(a, b) > maxD + 1e-9) { toast(`Tu descuento máximo es ${maxD}%`); return false } return true }
+  const scan = () => {
+    const v = q.trim(); if (!v) return
+    const hit = data.products.find((p) => p.code === v || p.barcode === v) || (shown.length === 1 ? shown[0] : null)
+    if (!hit) { qRef.current?.select(); return toast(shown.length ? 'Hay varios productos; tócalo en la lista' : 'No encontré el código ' + v) }
+    add(hit); setQ(''); qRef.current?.focus()
+  }
+  const pick = (k: Customer) => { setCust(k.id); setList(k.price_list || 'detal'); setCq('') }
+  const clear = () => { setLines([]); setCust(null); setList('detal'); setSd(0) }
+  const hold = async () => {
+    const { error } = await sb.from('held_sales').insert({ company_id: co.id, payload: { lines, customer: cust, list, sd } })
+    if (error) return toast(error.message); clear(); reload(); toast('Venta puesta en espera')
+  }
+  const resume = async (h: Held) => {
+    if (lines.length) await sb.from('held_sales').insert({ company_id: co.id, payload: { lines, customer: cust, list, sd } })
+    await sb.from('held_sales').delete().eq('id', h.id)
+    setLines(h.payload.lines.filter((l) => prods.has(l.product_id)).map((l) => ({ ...l, qty: Math.min(l.qty, Number(prods.get(l.product_id)!.stock)) })).filter((l) => l.qty > 0))
+    setCust(h.payload.customer); setList(h.payload.list); setSd(h.payload.sd); reload(); toast('Venta retomada')
+  }
+  const cmatch = cq.trim() ? data.customers.filter((k) => { const t = cq.toLowerCase(), d = t.replace(/\W/g, ''); return k.name.toLowerCase().includes(t) || (!!d && (k.doc || '').replace(/\W/g, '').toLowerCase().includes(d)) }).slice(0, 6) : []
+
+  return <div className="sell">
+    <div>
+      <div className="tools"><input ref={qRef} className="search" placeholder="Escanea o escribe el código o nombre y presiona Enter…" value={q} autoComplete="off" aria-label="Buscar producto"
+        onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} /></div>
+      <div className="chips" style={{ marginBottom: 12 }}>{['todos', ...cats].map((x) => <button key={x} className={'chip' + (cat === x ? ' on' : '')} onClick={() => setCat(x)}>{x === 'todos' ? 'Todos' : x}</button>)}</div>
+      <div className="grid">{shown.map((p) => { const left = Number(p.stock) - inCart(p.id), pr = priceOf(p, list)
+        return <button key={p.id} className={'tile' + (Number(p.stock) <= Number(p.min_stock) ? ' low' : '')} disabled={left <= 0} onClick={() => add(p)}>
+          <span className="n">{p.name}</span><span className="p">{usd(pr)}</span><span className="s">{bs(pr, co.rate)}{p.taxable ? ' + IVA' : ''}</span><span className="s">{left <= 0 ? 'Agotado' : `${left} disp. · ${p.code}`}</span></button> })}
+        {!shown.length && <p className="empty">{data.products.length ? 'No hay productos que coincidan.' : 'Aún no hay productos. El administrador los agrega en Inventario.'}</p>}</div>
+    </div>
+    <aside className="cart" aria-label="Venta actual">
+      <div className="mh"><h3 style={{ margin: 0 }}>Venta actual</h3><span>{n > 0 && <><button className="link" onClick={hold}>En espera</button> · <button className="link" onClick={clear}>Vaciar</button></>}</span></div>
+      {data.held.length > 0 && <div className="chips" style={{ flexWrap: 'wrap' }}>{data.held.map((h) => <button key={h.id} className="chip" onClick={() => resume(h)}>En espera: {data.customers.find((k) => k.id === h.payload.customer)?.name || 'venta'} · {ftime(h.created_at)}</button>)}</div>}
+      {customer ? <div className="cred" style={{ padding: '10px 12px' }}><div className="mh"><b>{customer.name}</b><button className="x" style={{ width: 28, height: 28, fontSize: 15 }} onClick={() => { setCust(null); setList('detal') }} aria-label="Quitar cliente">×</button></div>
+        <span className="sub">{customer.doc || 'Sin cédula'} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
+        {(bal > 0 || customer.credit_limit > 0) && <><br /><span className="sub">Debe {usd(Math.max(0, bal))}{customer.credit_limit > 0 && ` · límite ${usd(customer.credit_limit)} · disponible ${usd(Math.max(0, customer.credit_limit - bal))}`}</span></>}</div>
+        : <div className="field"><label htmlFor="pcq" style={{ display: 'flex', justifyContent: 'space-between' }}>Cliente <button type="button" className="link" style={{ padding: 0, fontSize: 12.5 }} onClick={() => setNewCust('')}>+ Nuevo cliente</button></label>
+          <input id="pcq" placeholder="Cédula, RIF o nombre (opcional)" autoComplete="off" value={cq} onChange={(e) => setCq(e.target.value)} />
+          {cq.trim() && <div className="blist" style={{ marginTop: 6 }}>{cmatch.map((k) => <button key={k.id} className="btn ghost sm" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => pick(k)}>{k.name} · {k.doc || 'sin cédula'}</button>)}
+            {!cmatch.length && cq.trim().length >= 3 && <button className="btn ghost sm" onClick={() => setNewCust(cq.trim())}>Crear cliente «{cq.trim()}»</button>}</div>}</div>}
+      <div className="field"><label htmlFor="plist">Lista de precios</label><select id="plist" value={list} disabled={!admin} title={admin ? '' : 'La lista la define el cliente; solo el administrador puede cambiarla'} onChange={(e) => setList(e.target.value)}>{co.price_lists.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></div>
+      <ul>{lines.map((l) => { const p = prods.get(l.product_id)!; const lp = priceOf(p, list), net = lineNet(p, list, l.discount, sd)
+        return <li key={l.product_id}><b style={{ fontSize: 14 }}>{p.name}</b>
+          <span className="qty"><button onClick={() => dec(p.id)} aria-label="Menos">−</button>
+            <input className="inp" style={{ width: 58, minHeight: 34, textAlign: 'center', padding: '0 4px' }} type="number" min={1} max={Number(p.stock)} inputMode="numeric" aria-label={'Cantidad de ' + p.name} defaultValue={l.qty} key={l.qty} onBlur={(e) => setQty(p.id, parseInt(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+            <button onClick={() => add(p)} aria-label="Más">+</button></span>
+          <span className="sub">{net < lp && <s>{usd(lp)}</s>} {usd(net)} × {l.qty} = <b>{usd(net * l.qty)}</b>{p.taxable ? ` · IVA ${co.iva}%` : ' · exento'} · <label>desc. <input className="inp" style={{ width: 52, minHeight: 28, fontSize: 13, padding: '0 4px', textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} aria-label={'Descuento % de ' + p.name}
+            defaultValue={l.discount || ''} key={'d' + l.discount} placeholder="0" onBlur={(e) => { const v = parseFloat(e.target.value) || 0; if (discOk(v, sd)) setLines((ls) => ls.map((x) => x.product_id === p.id ? { ...x, discount: v } : x)); else e.target.value = String(l.discount || '') }} />%</label></span></li> })}
+        {!lines.length && <li className="empty" style={{ display: 'block', border: 0 }}>Escanea o toca un producto para agregarlo.</li>}</ul>
+      {n > 0 && <div className="mh"><label htmlFor="sdisc" className="sub">Descuento a toda la venta (máx. {maxD}%)</label><span><input className="inp" id="sdisc" style={{ width: 70, minHeight: 34, textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} placeholder="0" defaultValue={sd || ''} key={'s' + sd}
+        onBlur={(e) => { const v = parseFloat(e.target.value) || 0; if (lines.every((l) => discOk(l.discount, v))) setSd(v); else e.target.value = String(sd || '') }} /> %</span></div>}
+      <div className="sums"><span className="sub">Subtotal</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}<span className="sub">IVA</span><span className="r">{usd(c.iva)}</span><span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
+      <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
+    </aside>
+    {paying && <PayModal total={c.total} customer={customer} balance={bal} onClose={() => setPaying(false)}
+      onPaid={async (payments, changeCur) => {
+        const r = await rpc('register_sale', { p: { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, change_currency: changeCur, items: lines, payments } })
+        setPaying(false); clear(); reload(); setDoc(r.id); toast('Venta ' + r.number + ' registrada')
+      }} />}
+    {doc && <Receipt saleId={doc} onClose={() => setDoc(null)} />}
+    {newCust !== null && <NewCustomer doc={newCust} onClose={() => setNewCust(null)} onDone={(k) => { setNewCust(null); setData((d) => d && { ...d, customers: [...d.customers, k] }); pick(k) }} />}
+  </div>
+}
+
+function OpenShift({ onDone }: { onDone: () => void }) {
+  const toast = useToast(); const [u, setU] = useState('20'); const [v, setV] = useState('500'); const [busy, setBusy] = useState(false)
+  const open = async () => { setBusy(true); try { await rpc('open_shift', { p_fund_usd: parseFloat(u) || 0, p_fund_ves: parseFloat(v) || 0 }); toast('Turno abierto'); onDone() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <div className="panel" style={{ maxWidth: 520 }}><h3>Abre tu turno para empezar a vender</h3><p className="note">Cuenta el fondo de caja con el que empiezas. Al cerrar, el sistema te dirá cuánto debería haber en cada método de pago.</p>
+    <div className="fgrid" style={{ marginTop: 10 }}><Field label="Fondo en dólares" id="sf-u"><input id="sf-u" type="number" min={0} step="0.01" inputMode="decimal" value={u} onChange={(e) => setU(e.target.value)} /></Field>
+      <Field label="Fondo en bolívares" id="sf-v"><input id="sf-v" type="number" min={0} step="0.01" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></Field></div>
+    <button className="btn big" style={{ marginTop: 12 }} onClick={open} disabled={busy}>Abrir turno</button></div>
+}
+
+function NewCustomer({ doc, onClose, onDone }: { doc: string; onClose: () => void; onDone: (k: Customer) => void }) {
+  const { me } = useSession(); const looksDoc = /\d{5,}/.test(doc)
+  const [f, setF] = useState({ name: looksDoc ? '' : doc, doc: looksDoc ? doc : '', phone: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (!f.name.trim()) return setErr('Escribe el nombre'); setBusy(true)
+    const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null }).select('id,name,doc,phone,price_list,credit_limit').single()
+    setBusy(false); if (error) return setErr(/duplicate|unique/i.test(error.message) ? 'Ya existe un cliente con esa cédula o RIF' : error.message)
+    onDone(data as Customer)
+  }
+  return <Modal title="Nuevo cliente" onClose={onClose}><div className="fgrid">
+    <Field label="Nombre o razón social" id="nk-n"><input id="nk-n" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+    <Field label="Cédula o RIF" id="nk-d"><input id="nk-d" maxLength={20} value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })} /></Field>
+    <Field label="Teléfono" id="nk-p"><input id="nk-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field></div>
+    {err && <p className="note" style={{ color: 'var(--red)' }} role="alert">{err}</p>}
+    <button className="btn big" onClick={save} disabled={busy}>Guardar y usar en esta venta</button></Modal>
+}

@@ -6,6 +6,7 @@ import ChangePassword from './pages/ChangePassword'
 import Shell, { type View } from './pages/Shell'
 import { SuperPanel, SuperComercios, SuperUsuarios, SuperActividad } from './pages/super/Super'
 import { AdminInicio, RateModal, Pendiente } from './pages/admin/Admin'
+import Vender from './pages/pos/Vender'
 
 function Routes() {
   const { me, loading } = useSession(); const [rate, setRate] = useState(false)
@@ -19,7 +20,7 @@ function Routes() {
     { id: 'sa-usuarios', label: 'Usuarios', roles: ['super'], render: () => <SuperUsuarios /> },
     { id: 'sa-actividad', label: 'Actividad', roles: ['super'], render: () => <SuperActividad /> },
     { id: 'inicio', label: 'Inicio', roles: ['admin'], render: () => <AdminInicio onRate={() => setRate(true)} /> },
-    { id: 'vender', label: 'Vender', roles: ['admin', 'empleado'], render: P('Vender') },
+    { id: 'vender', label: 'Vender', roles: ['admin', 'empleado'], render: () => <Vender /> },
     { id: 'ventas', label: 'Ventas', roles: ['admin', 'empleado'], render: P('Ventas') },
     { id: 'caja', label: 'Caja y turnos', roles: ['admin', 'empleado'], render: P('Caja y turnos') },
     { id: 'inventario', label: 'Inventario', roles: ['admin', 'empleado'], render: P('Inventario') },
