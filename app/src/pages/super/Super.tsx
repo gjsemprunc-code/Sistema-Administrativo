@@ -49,8 +49,8 @@ export function SuperPanel() {
       <div className="kpi"><small>Ventas de tus clientes este mes</small><span className="num">{usd(tot)}</span><em>netas de devoluciones</em></div>
     </div>
     <div className="cols">
-      <div className="panel"><h3>Ventas del mes por comercio</h3><div className="blist">
-        {data.companies.map((c) => { const v = data.month[c.id] || 0; return <div className="brow" key={c.id}><span>{c.name} {planBadge(c.plan)}</span><b className="r">{usd(v)}</b><i><b style={{ width: (v / max * 100) + '%' }} /></i></div> })}
+      <div className="panel"><h3>Ventas del mes por comercio{data.companies.length > 10 ? " (los 10 que más venden)" : ""}</h3><div className="blist">
+        {[...data.companies].sort((x, y) => (data.month[y.id] || 0) - (data.month[x.id] || 0)).slice(0, 10).map((c) => { const v = data.month[c.id] || 0; return <div className="brow" key={c.id}><span>{c.name} {planBadge(c.plan)}</span><b className="r">{usd(v)}</b><i><b style={{ width: (v / max * 100) + '%' }} /></i></div> })}
         {!data.companies.length && <p className="empty">Aún no hay comercios. Crea el primero en la sección Comercios.</p>}
       </div></div>
       <div className="panel"><h3>Actividad reciente</h3><ActList log={data.log.slice(0, 8)} companies={data.companies} profiles={data.profiles} /></div>
@@ -136,7 +136,7 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
     <h3 style={{ margin: '4px 0 0' }}>Logo</h3>
     <LogoPicker companyId={co.id} path={co.logo_path} onChange={() => onChange()} />
     <h3 style={{ margin: '4px 0 0' }}>Usuarios ({profiles.length})</h3>
-    <UserTable list={profiles} busy={busy} onCred={(c) => onCred({ company: co.name, list: [c] })} act={act} />
+    <UserTable list={profiles} companies={[co]} onCred={onCred} onChange={onChange} />
     {nu ? <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid">
       <Field label="Nombre" id="nu-n"><input id="nu-n" value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} /></Field>
       <Field label="Usuario" id="nu-u"><input id="nu-u" autoCapitalize="none" value={nu.username} onChange={(e) => setNu({ ...nu, username: e.target.value })} placeholder={slug(co.name) + '.nombre'} /></Field>
@@ -146,37 +146,98 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
   </Modal>
 }
 
-function UserTable({ list, busy, onCred, act, showCo, companies }: { list: Prof[]; busy: boolean; onCred: (c: any) => void; act: (fn: () => Promise<any>, ok: string) => void; showCo?: boolean; companies?: Co[] }) {
-  const toast = useToast()
-  return <div className="scroll"><table><thead><tr><th>Nombre</th>{showCo && <th>Comercio</th>}<th>Rol</th><th>Usuario</th><th>Estado</th><th /></tr></thead><tbody>
-    {list.map((u) => <tr key={u.id}><td><b>{u.name}</b>{u.must_change_password && <><br /><span className="sub">Debe cambiar su contraseña</span></>}</td>
-      {showCo && <td className="sub">{companies?.find((c) => c.id === u.company_id)?.name || 'Plataforma'}</td>}<td>{ROLES[u.role]}</td><td><code>{u.username}</code></td>
-      <td>{u.active ? <span className="badge ok">Activo</span> : <span className="badge red">Inactivo</span>}</td>
-      <td className="r">{u.role !== 'super' && <><button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); onCred({ name: u.name, role: ROLES[u.role], username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
-        <button className="btn sm ghost" disabled={busy} onClick={() => act(() => rpc('set_user_active', { p_user: u.id, p_active: !u.active }), u.active ? 'Usuario desactivado' : 'Usuario activado')}>{u.active ? 'Desactivar' : 'Activar'}</button></>}</td></tr>)}
-    {!list.length && <tr><td colSpan={6} className="empty">Sin usuarios.</td></tr>}
+function UserTable({ list, companies, showCo, onCred, onChange }: { list: Prof[]; companies: Co[]; showCo?: boolean; onCred: (c: Cred) => void; onChange: () => void }) {
+  const [sel, setSel] = useState<string | null>(null); const u = list.find((x) => x.id === sel)
+  const coName = (id: string | null) => companies.find((c) => c.id === id)?.name || 'Plataforma'
+  return <><div className="scroll"><table><thead><tr><th>Nombre</th>{showCo && <th>Comercio</th>}<th>Rol</th><th>Estado</th><th /></tr></thead><tbody>
+    {list.map((x) => <tr key={x.id}><td><b>{x.name}</b><br /><code className="sub">{x.username}</code>{x.must_change_password && <span className="sub"> · debe cambiar su contraseña</span>}</td>
+      {showCo && <td className="sub">{coName(x.company_id)}</td>}<td>{ROLES[x.role]}</td>
+      <td>{x.active ? <span className="badge ok">Activo</span> : <span className="badge red">Inactivo</span>}</td>
+      <td className="r">{x.role !== 'super' && <button className="btn sm ghost" onClick={() => setSel(x.id)}>Gestionar</button>}</td></tr>)}
+    {!list.length && <tr><td colSpan={5} className="empty">No hay usuarios con ese filtro.</td></tr>}
   </tbody></table></div>
+    {u && <UserManage u={u} coName={coName(u.company_id)} onClose={() => setSel(null)} onCred={onCred} onChange={onChange} />}</>
+}
+
+function UserManage({ u, coName, onClose, onCred, onChange }: { u: Prof; coName: string; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
+  const toast = useToast(); const [f, setF] = useState({ name: u.name, role: u.role }); const [busy, setBusy] = useState(false)
+  const act = async (fn: () => Promise<any>, ok: string, close = false) => { setBusy(true); try { const r = await fn(); toast(ok); onChange(); if (close) onClose(); return r } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  const changed = f.name.trim() !== u.name || f.role !== u.role
+  return <Modal title={u.name} onClose={onClose}>
+    <p className="sub" style={{ margin: 0 }}>{coName} · usuario <code>{u.username}</code> · {u.active ? 'activo' : 'inactivo'}</p>
+    <div className="fgrid">
+      <Field label="Nombre" id="um-n"><input id="um-n" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <Field label="Rol" id="um-r"><select id="um-r" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="empleado">Vendedor</option><option value="admin">Administrador</option></select></Field>
+    </div>
+    <div className="tools"><button className="btn" disabled={busy || !changed} onClick={() => act(() => rpc('update_user', { p_user: u.id, p_name: f.name, p_role: f.role }), 'Usuario actualizado')}>Guardar cambios</button></div>
+    <h3 style={{ margin: '6px 0 0' }}>Acceso</h3>
+    <div className="tools">
+      <button className="btn ghost" disabled={busy} onClick={async () => { const r = await act(() => rpc('reset_password', { p_user: u.id }), 'Contraseña nueva generada'); if (r) { onCred({ company: coName, list: [{ name: u.name, role: ROLES[u.role], username: r.username, password: r.password }] }); onClose() } }}>Generar contraseña nueva</button>
+      <button className={'btn ' + (u.active ? 'ghost' : '')} disabled={busy} onClick={() => act(() => rpc('set_user_active', { p_user: u.id, p_active: !u.active }), u.active ? 'Usuario desactivado: ya no puede entrar' : 'Usuario activado', true)}>{u.active ? 'Desactivar' : 'Activar'}</button>
+      <button className="btn red" disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar a ${u.name} (${u.username})? Esta acción no se puede deshacer.`)) act(() => rpc('delete_user', { p_user: u.id }), 'Usuario eliminado', true) }}>Eliminar</button>
+    </div>
+    <p className="note">Solo se pueden eliminar usuarios sin movimientos. Si ya vendió, abrió caja o registró compras, desactívalo: no podrá entrar y su historial se conserva.</p>
+  </Modal>
+}
+
+function NewUser({ companies, initial, onClose, onDone }: { companies: Co[]; initial: string; onClose: () => void; onDone: (c: Cred) => void }) {
+  const toast = useToast(); const [f, setF] = useState({ company: initial, name: '', username: '', role: 'empleado' }); const [touched, setTouched] = useState(false); const [busy, setBusy] = useState(false)
+  const co = companies.find((c) => c.id === f.company)
+  const set = (k: string, v: string) => setF((o) => { const n = { ...o, [k]: v }; const c2 = companies.find((c) => c.id === n.company); if (!touched && (k === 'name' || k === 'company') && c2) n.username = n.name.trim() ? slug(c2.name) + '.' + slug(n.name) : ''; return n })
+  const save = async () => { if (!co) return toast('Elige el comercio'); setBusy(true)
+    try { const r = await rpc('create_user', { p_company: co.id, p_name: f.name, p_username: f.username, p_role: f.role }); onDone({ company: co.name, list: [{ name: f.name, role: ROLES[f.role], username: r.username, password: r.password }] }) } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <Modal title="Nuevo usuario" onClose={onClose}>
+    <Field label="Comercio" id="nw-c"><select id="nw-c" value={f.company} onChange={(e) => set('company', e.target.value)}><option value="">Elige un comercio…</option>{[...companies].sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={c.id}>{c.name}{c.status !== 'activo' ? ' (suspendido)' : ''}</option>)}</select></Field>
+    <div className="fgrid">
+      <Field label="Nombre" id="nw-n"><input id="nw-n" value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
+      <Field label="Usuario" id="nw-u"><input id="nw-u" autoCapitalize="none" value={f.username} onChange={(e) => { setTouched(true); set('username', e.target.value) }} /></Field>
+      <Field label="Rol" id="nw-r"><select id="nw-r" value={f.role} onChange={(e) => set('role', e.target.value)}><option value="empleado">Vendedor</option><option value="admin">Administrador</option></select></Field>
+    </div>
+    <p className="note">La contraseña se genera en el servidor y se muestra una sola vez.</p>
+    <button className="btn big" onClick={save} disabled={busy}>{busy ? 'Creando…' : 'Crear usuario'}</button>
+  </Modal>
+}
+
+/** Lista desplegable de comercios (sirve igual con 2 que con 200). */
+function CoSelect({ companies, value, onChange, counts }: { companies: Co[]; value: string; onChange: (v: string) => void; counts?: Record<string, number> }) {
+  return <select className="inp" aria-label="Comercio" value={value} onChange={(e) => onChange(e.target.value)} style={{ flex: '1 1 200px' }}>
+    <option value="todos">Todos los comercios</option>
+    {[...companies].sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={c.id}>{c.name}{counts ? ` (${counts[c.id] || 0})` : ''}</option>)}
+  </select>
 }
 
 // ---------------- usuarios ----------------
 export function SuperUsuarios() {
-  const { data, error, reload } = useLoad(loadAll); const toast = useToast(); const [f, setF] = useState('todos'); const [cred, setCred] = useState<Cred | null>(null); const [busy, setBusy] = useState(false)
+  const { data, error, reload } = useLoad(loadAll); const [cred, setCred] = useState<Cred | null>(null); const [creating, setCreating] = useState(false)
+  const [f, setF] = useState({ co: 'todos', q: '', role: 'todos', st: 'activos' })
   if (!data) return <Loading error={error} />
-  const list = data.profiles.filter((u) => u.role !== 'super' && (f === 'todos' || u.company_id === f))
-  const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); reload() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  const base = data.profiles.filter((u) => u.role !== 'super')
+  const counts: Record<string, number> = {}; base.forEach((u) => { if (u.company_id) counts[u.company_id] = (counts[u.company_id] || 0) + 1 })
+  const q = f.q.trim().toLowerCase()
+  const list = base.filter((u) => (f.co === 'todos' || u.company_id === f.co) && (f.role === 'todos' || u.role === f.role)
+    && (f.st === 'todos' || (f.st === 'activos') === u.active) && (!q || (u.name + ' ' + u.username).toLowerCase().includes(q)))
   return <>
-    <div className="chips" style={{ marginBottom: 12 }}><button className={'chip' + (f === 'todos' ? ' on' : '')} onClick={() => setF('todos')}>Todos</button>{data.companies.map((c) => <button key={c.id} className={'chip' + (f === c.id ? ' on' : '')} onClick={() => setF(c.id)}>{c.name}</button>)}</div>
-    <UserTable list={list} busy={busy} showCo companies={data.companies} act={act} onCred={(c) => setCred({ company: data.companies.find((x) => x.id === list.find((u) => u.username === c.username)?.company_id)?.name || '', list: [c] })} />
+    <div className="tools">
+      <CoSelect companies={data.companies} value={f.co} onChange={(co) => setF({ ...f, co })} counts={counts} />
+      <input className="search" placeholder="Buscar por nombre o usuario…" aria-label="Buscar usuario" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+      <select className="inp" aria-label="Rol" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="todos">Todos los roles</option><option value="admin">Administradores</option><option value="empleado">Vendedores</option></select>
+      <select className="inp" aria-label="Estado" value={f.st} onChange={(e) => setF({ ...f, st: e.target.value })}><option value="activos">Activos</option><option value="inactivos">Inactivos</option><option value="todos">Activos e inactivos</option></select>
+      <button className="btn" onClick={() => setCreating(true)}>+ Nuevo usuario</button>
+    </div>
+    <p className="sub" style={{ margin: '0 0 8px' }}>{list.length} de {base.length} usuarios</p>
+    <UserTable list={list} companies={data.companies} showCo={f.co === 'todos'} onCred={setCred} onChange={reload} />
+    {creating && <NewUser companies={data.companies} initial={f.co === 'todos' ? '' : f.co} onClose={() => setCreating(false)} onDone={(c) => { setCreating(false); setCred(c); reload() }} />}
     {cred && <Credentials company={cred.company} list={cred.list} onClose={() => setCred(null)} />}
   </>
 }
 
 // ---------------- actividad ----------------
 export function SuperActividad() {
-  const { data, error } = useLoad(loadAll); const [f, setF] = useState('todos')
+  const { data, error } = useLoad(loadAll); const [f, setF] = useState('todos'); const [q, setQ] = useState('')
   if (!data) return <Loading error={error} />
+  const t = q.trim().toLowerCase()
   return <>
-    <div className="chips" style={{ marginBottom: 12 }}><button className={'chip' + (f === 'todos' ? ' on' : '')} onClick={() => setF('todos')}>Todos</button>{data.companies.map((c) => <button key={c.id} className={'chip' + (f === c.id ? ' on' : '')} onClick={() => setF(c.id)}>{c.name}</button>)}</div>
-    <div className="panel"><ActList log={data.log.filter((x) => f === 'todos' || x.company_id === f)} companies={data.companies} profiles={data.profiles} /></div>
+    <div className="tools"><CoSelect companies={data.companies} value={f} onChange={setF} /><input className="search" placeholder="Buscar en la actividad…" aria-label="Buscar en la actividad" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+    <div className="panel"><ActList log={data.log.filter((x) => (f === 'todos' || x.company_id === f) && (!t || x.action.toLowerCase().includes(t)))} companies={data.companies} profiles={data.profiles} /></div>
   </>
 }
