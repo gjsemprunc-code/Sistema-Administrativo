@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { ROLES } from '../../lib/format'
 import { audit } from '../../lib/data'
-import { useLoad, Loading, Modal, Field, Credentials, useToast } from '../../ui/kit'
+import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } from '../../ui/kit'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
@@ -31,7 +31,8 @@ export default function Config() {
       <h3 style={{ marginTop: 16 }}>Comprobante</h3>
       <Field label="Mensaje al pie" id="cf-ft"><input id="cf-ft" maxLength={120} placeholder="Gracias por su compra · Cambios en 7 días con este ticket" value={f.receipt_footer} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></Field>
       <button className="btn" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar configuración'}</button></div>
-    <div className="panel"><h3>Listas de precios</h3><table><tbody>{c.price_lists.map((l) => <tr key={l.key}><td><b>{l.name}</b></td><td className="sub r">{l.key === 'detal' ? 'lista base' : ''}</td></tr>)}</tbody></table>
+    <div className="panel"><h3>Logo del comercio</h3><LogoPicker companyId={c.id} path={c.logo_path} onChange={() => refresh()} />
+      <h3 style={{ marginTop: 16 }}>Listas de precios</h3><table><tbody>{c.price_lists.map((l) => <tr key={l.key}><td><b>{l.name}</b></td><td className="sub r">{l.key === 'detal' ? 'lista base' : ''}</td></tr>)}</tbody></table>
       <div className="tools" style={{ marginTop: 10 }}><button className="btn ghost" onClick={() => setList(true)}>+ Nueva lista</button><button className="btn ghost" onClick={() => setBulk(true)}>Ajuste masivo de precios</button></div>
       <p className="note">Cada cliente tiene su lista asignada en Clientes. Los precios de cada producto se editan en Inventario.</p>
       <h3 style={{ marginTop: 16 }}>Plan</h3><p className="note">Plan <b>{c.plan}</b>. Próximo documento con prefijo <b>{c.prefix}</b>. Para cambiar de plan o agregar administradores, contacta a soporte.</p></div>

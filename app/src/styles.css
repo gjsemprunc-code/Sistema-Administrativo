@@ -182,3 +182,10 @@ tr.click:hover td{background:var(--zone)}
 .login .art .brandfoot img{width:64px;height:64px}
 @media(max-width:899px){.login .art .brandfoot{position:static;margin-top:12px}}
 @media print{.pagefoot{display:none}}
+.logo:has(.co-logo){background:#fff;overflow:hidden}
+.co-logo{width:100%;height:100%;object-fit:contain;display:block}
+.logo-pick{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.lp-prev{width:96px;height:96px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;background:#fff;overflow:hidden;flex:none;color:var(--mut);font-size:13px}
+.lp-prev img{width:100%;height:100%;object-fit:contain}
+.doc-logo{max-height:64px;max-width:160px;object-fit:contain;display:block}
+.ticket .doc-logo{max-height:48px;margin:0 auto 4px}

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { logoUrl, uploadLogo, removeLogo } from '../lib/logo'
 
 // ---------- avisos (toast) ----------
 const ToastCtx = createContext<(m: string) => void>(() => {})
@@ -59,3 +60,26 @@ export const Brand = ({ dark }: { dark?: boolean }) =>
     <img src="/servtec.png" alt="" width={56} height={56} />
     <span><small>Desarrollado por</small><b>Services Technology · ServTec GS</b></span>
   </a>
+
+/** Logo del comercio (o la canasta si no tiene). Si la imagen no carga, p. ej. sin internet, muestra la canasta. */
+export function CoLogo({ path, size = 22 }: { path?: string | null; size?: number }) {
+  const [bad, setBad] = useState(false); useEffect(() => setBad(false), [path])
+  if (!path || bad) return <Logo size={size} />
+  return <img className="co-logo" src={logoUrl(path)} alt="" onError={() => setBad(true)} />
+}
+
+/** Selector para subir, cambiar o quitar el logo de un comercio. */
+export function LogoPicker({ companyId, path, onChange }: { companyId: string; path?: string | null; onChange: (p: string | null) => void }) {
+  const toast = useToast(); const [busy, setBusy] = useState(false); const inp = useRef<HTMLInputElement>(null)
+  const pick = async (f?: File) => { if (!f) return; setBusy(true)
+    try { const p = await uploadLogo(companyId, f); onChange(p); toast('Logo actualizado') } catch (e: any) { toast(e.message) } finally { setBusy(false); if (inp.current) inp.current.value = '' } }
+  const del = async () => { if (!window.confirm('¿Quitar el logo del comercio?')) return; setBusy(true)
+    try { await removeLogo(companyId); onChange(null); toast('Logo quitado') } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <div className="logo-pick">
+    <div className="lp-prev">{path ? <img src={logoUrl(path)} alt="Logo actual" /> : <span>Sin logo</span>}</div>
+    <div><input ref={inp} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Archivo del logo" onChange={(e) => pick(e.target.files?.[0])} />
+      <div className="tools" style={{ margin: 0 }}><button type="button" className="btn ghost" disabled={busy} onClick={() => inp.current?.click()}>{busy ? 'Subiendo…' : path ? 'Cambiar logo' : 'Subir logo'}</button>
+        {path && <button type="button" className="btn ghost" disabled={busy} onClick={del}>Quitar</button>}</div>
+      <p className="note" style={{ margin: '6px 0 0' }}>PNG, JPG o WebP. Se ajusta solo a 512 px. Aparece en el menú, las notas de entrega, los tickets y los reportes.</p></div>
+  </div>
+}

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { usd, fdate, ftime, ROLES, PLANS } from '../../lib/format'
-import { Modal, Field, Credentials, useLoad, Loading, useToast } from '../../ui/kit'
+import { Modal, Field, Credentials, useLoad, Loading, useToast, LogoPicker } from '../../ui/kit'
+import { uploadLogo } from '../../lib/logo'
 
-type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string }
+type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null }
 type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean }
 type Cred = { company: string; list: { name: string; role: string; username: string; password: string }[] }
 
@@ -13,7 +14,7 @@ const stBadge = (s: string) => s === 'activo' ? <span className="badge ok">Activ
 
 async function loadAll() {
   const [c, p, s, n, l] = await Promise.all([
-    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix').order('created_at'),
+    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path').order('created_at'),
     sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password').order('name'),
     sb.from('sales').select('company_id,total').gte('created_at', monthStart()),
     sb.from('credit_notes').select('company_id,total').gte('created_at', monthStart()),
@@ -81,7 +82,7 @@ const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 
 function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred) => void }) {
   const [f, setF] = useState({ name: '', business_type: '', rif: '', phone: '', plan: 'prueba', prefix: '', admin_name: '', admin_username: '' })
-  const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [logo, setLogo] = useState<File | null>(null); const toast = useToast()
   const set = (k: string, v: string) => setF((o) => {
     const n = { ...o, [k]: v }
     if (k === 'name') { if (!touched.u) n.admin_username = slug(v) + '.admin'; if (!touched.p) n.prefix = v.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() }
@@ -90,7 +91,9 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
   const save = async () => {
     setErr(''); if (!f.name || !f.admin_name || !f.admin_username) return setErr('Completa el nombre del comercio, el administrador y su usuario.')
     setBusy(true)
-    try { const r = await rpc('create_company', { p: f }); onDone({ company: f.name, list: [{ name: f.admin_name, role: 'Administrador', username: r.username, password: r.password }] }) }
+    try { const r = await rpc('create_company', { p: f })
+      if (logo) { try { await uploadLogo(r.company_id, logo) } catch (e: any) { toast('Comercio creado, pero el logo no se pudo subir: ' + e.message + '. Súbelo desde Gestionar.') } }
+      onDone({ company: f.name, list: [{ name: f.admin_name, role: 'Administrador', username: r.username, password: r.password }] }) }
     catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
   return <Modal title="Nuevo comercio" onClose={onClose}>
@@ -102,6 +105,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
       <Field label="Plan" id="nc-pl"><select id="nc-pl" value={f.plan} onChange={(e) => set('plan', e.target.value)}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}{p.fee ? ' · ' + usd(p.fee) + '/mes' : ' · gratis'}</option>)}</select></Field>
       <Field label="Prefijo de documentos" id="nc-x"><input id="nc-x" maxLength={4} value={f.prefix} onChange={(e) => { setTouched((t) => ({ ...t, p: true })); set('prefix', e.target.value) }} /></Field>
     </div>
+    <Field label="Logo del comercio (opcional)" id="nc-l"><input id="nc-l" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogo(e.target.files?.[0] || null)} /></Field>
     <h3 style={{ margin: '6px 0 0' }}>Administrador del comercio</h3>
     <div className="fgrid">
       <Field label="Nombre" id="nc-an"><input id="nc-an" value={f.admin_name} onChange={(e) => set('admin_name', e.target.value)} /></Field>
@@ -129,6 +133,8 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <button className="btn" disabled={busy} onClick={() => act(() => rpc('update_company', { p_id: co.id, p: f }), 'Comercio actualizado')}>Guardar cambios</button>
       <button className={'btn ' + (co.status === 'activo' ? 'red' : '')} disabled={busy} onClick={() => act(() => rpc('set_company_status', { p_id: co.id, p_status: co.status === 'activo' ? 'suspendido' : 'activo' }), co.status === 'activo' ? 'Acceso suspendido: sus usuarios no podrán entrar' : 'Acceso reactivado')}>{co.status === 'activo' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
     </div>
+    <h3 style={{ margin: '4px 0 0' }}>Logo</h3>
+    <LogoPicker companyId={co.id} path={co.logo_path} onChange={() => onChange()} />
     <h3 style={{ margin: '4px 0 0' }}>Usuarios ({profiles.length})</h3>
     <UserTable list={profiles} busy={busy} onCred={(c) => onCred({ company: co.name, list: [c] })} act={act} />
     {nu ? <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid">

@@ -4,6 +4,7 @@ import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, fmtNative, type Method } from '../../lib/pos'
 import { Modal, useLoad, Loading, useToast } from '../../ui/kit'
+import { logoUrl } from '../../lib/logo'
 import ReturnModal from './Return'
 
 async function loadSale(id: string) {
@@ -27,7 +28,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
 
   return <Modal title={'Documento ' + s.number} onClose={onClose} wide={mode === 'carta'}>
     {mode === 'ticket' ? <div className="inv-doc ticket">
-      <div style={{ textAlign: 'center' }}><b>{co.name}</b><br />RIF {co.rif}<br />{co.address}</div><hr />
+      <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />RIF {co.rif}<br />{co.address}</div><hr />
       NOTA DE ENTREGA {s.number}<br />{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${k.doc || ''}` : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />
       {items.map((i) => <div key={i.id}>{Number(i.qty)} x {i.name}{Number(i.tax_rate) ? '' : ' (E)'}{row(B(i.price) + (Number(i.discount_pct) ? ` (-${Number(i.discount_pct)}%)` : ''), B(i.price * i.qty))}</div>)}<hr />
       {row('Subtotal', B(s.subtotal))}{Number(s.discount) > 0 && row('Ahorro', B(s.discount))}{row(`IVA ${Number(ivaP)}%`, B(s.iva))}{Number(s.igtf) > 0 && row('IGTF 3%', B(s.igtf))}
@@ -36,7 +37,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       {Number(s.change_amount) > 0 && <div>Vuelto {s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</div>}
       {co.receipt_footer && <><hr /><div style={{ textAlign: 'center' }}>{co.receipt_footer}</div></>}<div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>Documento no fiscal</div>
     </div> : <div className="inv-doc">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div><h2>{co.name}</h2><div>RIF {co.rif}<br />{co.address} {co.phone}</div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2><div>RIF {co.rif}<br />{co.address} {co.phone}</div></div></div>
         <div style={{ textAlign: 'right' }}><b>NOTA DE ENTREGA</b><br />Nº {s.number}<br />Nº de control: <i>asignado por la imprenta digital</i><br />{fdate(s.created_at)} {ftime(s.created_at)}</div></div>
       <p style={{ margin: '12px 0' }}>Cliente: <b>{k ? k.name : 'Cliente general'}</b>{k?.doc && ' · ' + k.doc}<br />{seller && <>Atendido por: {seller} · </>}Lista: {co.price_lists.find((l) => l.key === s.price_list)?.name || 'Detal'} · Tasa BCV: {num(r)}</p>
       <table><thead><tr><th>Cant.</th><th>Descripción</th><th className="r">Precio Bs</th><th className="r">Total Bs</th><th className="r">Ref. $</th></tr></thead><tbody>

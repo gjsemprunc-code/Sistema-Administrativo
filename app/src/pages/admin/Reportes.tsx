@@ -5,6 +5,7 @@ import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, type Method } from '../../lib/pos'
 import { fetchAll, downloadCsv, audit } from '../../lib/data'
 import { useLoad, Loading, useToast } from '../../ui/kit'
+import { logoUrl } from '../../lib/logo'
 
 type Rep = { cols: string[]; money: number[]; sum: number[]; rows: (string | number)[][] }
 const day = (d: Date) => d.toISOString().slice(0, 10)
@@ -94,7 +95,7 @@ export default function Reportes() {
       <div className="chips" style={{ alignSelf: 'end' }}>{[['hoy', 'Hoy'], ['mes', 'Este mes'], ['30', '30 días']].map(([r, n]) => <button key={r} className="chip" onClick={() => rng(r)}>{n}</button>)}</div></>}
       <span style={{ marginLeft: 'auto', alignSelf: 'end', display: 'flex', gap: 8 }}><button className="btn" onClick={csv} disabled={!rep}>Descargar Excel (CSV)</button><button className="btn ghost" onClick={() => { try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button></span></div>
     {!rep ? <Loading error={error} /> : <div className="panel inv-doc" style={{ background: 'var(--card)', color: 'var(--ink)' }}>
-      <h3>{title} · {co.name}</h3><p className="note" style={{ marginBottom: 8 }}>{noRange ? 'Al ' + fdate(Date.now()) : `Del ${from.split('-').reverse().join('/')} al ${to.split('-').reverse().join('/')}`} · montos en dólares, tasa actual Bs {num(co.rate)}</p>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} style={{ maxHeight: 44 }} src={logoUrl(co.logo_path)} alt="" />}<h3 style={{ margin: 0 }}>{title} · {co.name}</h3></div><p className="note" style={{ marginBottom: 8 }}>{noRange ? 'Al ' + fdate(Date.now()) : `Del ${from.split('-').reverse().join('/')} al ${to.split('-').reverse().join('/')}`} · montos en dólares, tasa actual Bs {num(co.rate)}</p>
       <div className="scroll"><table><thead><tr>{rep.cols.map((c, i) => <th key={i} className={i ? 'r' : ''}>{c}</th>)}</tr></thead><tbody>
         {rep.rows.map((r, j) => <tr key={j}>{r.map((v, i) => <td key={i} className={i ? 'r' : ''}>{cell(v, i)}</td>)}</tr>)}
         {!rep.rows.length && <tr><td colSpan={rep.cols.length} className="empty">{noRange ? 'No hay datos para mostrar.' : 'No hay datos en este periodo.'}</td></tr>}
