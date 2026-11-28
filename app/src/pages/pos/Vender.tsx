@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, ftime } from '../../lib/format'
+import { productImgUrl } from '../../lib/logo'
 import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, type Pay } from '../../lib/pos'
 import { isNetErr, saveCache, loadCache, enqueue, useSync, type Pending } from '../../lib/offline'
 import OfflineReceipt from './OfflineReceipt'
@@ -13,7 +14,7 @@ type Held = { id: string; payload: { lines: Line[]; customer: string | null; lis
 
 async function load(uid: string) {
   const [p, k, s, h] = await Promise.all([
-    sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,active').eq('active', true).order('name'),
+    sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,image_path,active').eq('active', true).order('name'),
     sb.from('customers').select('id,name,doc,phone,price_list,credit_limit').order('name'),
     sb.from('shifts').select('id,opened_at').eq('user_id', uid).eq('status', 'abierto').maybeSingle(),
     sb.from('held_sales').select('id,payload,created_at').eq('user_id', uid).order('created_at'),
@@ -85,7 +86,7 @@ export default function Vender() {
       <div className="chips" style={{ marginBottom: 12 }}>{['todos', ...cats].map((x) => <button key={x} className={'chip' + (cat === x ? ' on' : '')} onClick={() => setCat(x)}>{x === 'todos' ? 'Todos' : x}</button>)}</div>
       <div className="grid">{shown.map((p) => { const left = Number(p.stock) - inCart(p.id), pr = priceOf(p, list)
         return <button key={p.id} className={'tile' + (Number(p.stock) <= Number(p.min_stock) ? ' low' : '')} disabled={left <= 0} onClick={() => add(p)}>
-          <span className="n">{p.name}</span><span className="p">{usd(pr)}</span><span className="s">{bs(pr, co.rate)}{p.taxable ? ' + IVA' : ''}</span><span className="s">{left <= 0 ? 'Agotado' : `${left} disp. · ${p.code}`}</span></button> })}
+          {p.image_path && <img className="thumb" src={productImgUrl(p.image_path)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}<span className="n">{p.name}</span><span className="p">{usd(pr)}</span><span className="s">{bs(pr, co.rate)}{p.taxable && Number(co.iva) > 0 ? ' + IVA' : ''}</span><span className="s">{left <= 0 ? 'Agotado' : `${left} disp. · ${p.code}`}</span></button> })}
         {!shown.length && <p className="empty">{data.products.length ? 'No hay productos que coincidan.' : 'Aún no hay productos. El administrador los agrega en Inventario.'}</p>}</div>
     </div>
     <aside className="cart" aria-label="Venta actual">
@@ -104,12 +105,12 @@ export default function Vender() {
           <span className="qty"><button onClick={() => dec(p.id)} aria-label="Menos">−</button>
             <input className="inp" style={{ width: 58, minHeight: 34, textAlign: 'center', padding: '0 4px' }} type="number" min={1} max={Number(p.stock)} inputMode="numeric" aria-label={'Cantidad de ' + p.name} defaultValue={l.qty} key={l.qty} onBlur={(e) => setQty(p.id, parseInt(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
             <button onClick={() => add(p)} aria-label="Más">+</button></span>
-          <span className="sub">{net < lp && <s>{usd(lp)}</s>} {usd(net)} × {l.qty} = <b>{usd(net * l.qty)}</b>{p.taxable ? ` · IVA ${co.iva}%` : ' · exento'} · <label>desc. <input className="inp" style={{ width: 52, minHeight: 28, fontSize: 13, padding: '0 4px', textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} aria-label={'Descuento % de ' + p.name}
+          <span className="sub">{net < lp && <s>{usd(lp)}</s>} {usd(net)} × {l.qty} = <b>{usd(net * l.qty)}</b>{Number(co.iva) > 0 ? (p.taxable ? ` · IVA ${co.iva}%` : ' · exento') : ''} · <label>desc. <input className="inp" style={{ width: 52, minHeight: 28, fontSize: 13, padding: '0 4px', textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} aria-label={'Descuento % de ' + p.name}
             defaultValue={l.discount || ''} key={'d' + l.discount} placeholder="0" onBlur={(e) => { const v = parseFloat(e.target.value) || 0; if (discOk(v, sd)) setLines((ls) => ls.map((x) => x.product_id === p.id ? { ...x, discount: v } : x)); else e.target.value = String(l.discount || '') }} />%</label></span></li> })}
         {!lines.length && <li className="empty" style={{ display: 'block', border: 0 }}>Escanea o toca un producto para agregarlo.</li>}</ul>
       {n > 0 && <div className="mh"><label htmlFor="sdisc" className="sub">Descuento a toda la venta (máx. {maxD}%)</label><span><input className="inp" id="sdisc" style={{ width: 70, minHeight: 34, textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} placeholder="0" defaultValue={sd || ''} key={'s' + sd}
         onBlur={(e) => { const v = parseFloat(e.target.value) || 0; if (lines.every((l) => discOk(l.discount, v))) setSd(v); else e.target.value = String(sd || '') }} /> %</span></div>}
-      <div className="sums"><span className="sub">Subtotal</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}<span className="sub">IVA</span><span className="r">{usd(c.iva)}</span><span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
+      <div className="sums"><span className="sub">Subtotal</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}{(Number(co.iva) > 0 || c.iva > 0) && <><span className="sub">IVA</span><span className="r">{usd(c.iva)}</span></>}<span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
       <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
     </aside>
     {paying && <PayModal total={c.total} customer={customer} balance={bal} offline={offline} onClose={() => setPaying(false)}

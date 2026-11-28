@@ -16,7 +16,7 @@ export default function OfflineReceipt({ p, onClose }: { p: Pending; onClose: ()
       <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />RIF {co.rif}</div><hr />
       COMPROBANTE PROVISIONAL<br />{fdate(p.created_at)} {ftime(p.created_at)}<br />Ref. interna {p.client_ref.slice(0, 8).toUpperCase()}<br />Cliente: {v.customer || 'Cliente general'}<hr />
       {v.items.map((i, k) => <div key={k}>{i.qty} x {i.name}{i.taxable ? '' : ' (E)'}{row(B(i.price), B(i.price * i.qty))}</div>)}<hr />
-      {row('Subtotal', B(v.sub))}{v.desc > 0 && row('Ahorro', B(v.desc))}{row('IVA', B(v.iva))}{v.igtf > 0 && row('IGTF 3%', B(v.igtf))}
+      {row('Subtotal', B(v.sub))}{v.desc > 0 && row('Ahorro', B(v.desc))}{(Number(co.iva) > 0 || v.iva > 0) && row('IVA', B(v.iva))}{v.igtf > 0 && row('IGTF 3%', B(v.igtf))}
       <b>{row('TOTAL', B(grand))}</b>Ref. {usd(grand)} · tasa {num(r)}<hr />
       {v.pays.map((x, k) => <div key={k}>{M[x.method as Method].n} {fmtNative(x.amount_native, x.method as Method)}{x.reference ? ' ref ' + x.reference : ''}</div>)}
       {v.change > 0 && <div>Vuelto {v.changeCur === 'USD' ? usd(v.change) : B(v.change)}</div>}

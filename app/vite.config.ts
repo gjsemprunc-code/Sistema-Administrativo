@@ -22,6 +22,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Los datos de Supabase NO se guardan en el service worker: la app los maneja con su propio almacenamiento.
         runtimeCaching: [
+          // fotos de productos y logos: quedan guardadas en el equipo para vender sin internet
+          { urlPattern: /\/storage\/v1\/object\/public\/(productos|logos)\/.*/i, handler: 'CacheFirst', options: { cacheName: 'imagenes', expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 90 }, cacheableResponse: { statuses: [0, 200] } } },
           { urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i, handler: 'CacheFirst', options: { cacheName: 'fuentes', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 } } },
         ],
       },

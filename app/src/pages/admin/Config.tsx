@@ -24,7 +24,7 @@ export default function Config() {
       <Field label="Dirección" id="cf-a"><input id="cf-a" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
       <Field label="Prefijo de documentos" id="cf-x"><input id="cf-x" maxLength={4} value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value.toUpperCase() })} /></Field></div>
       <h3 style={{ marginTop: 16 }}>Impuestos y ventas</h3><div className="fgrid">
-      <Field label="IVA general (%)" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
+      <Field label="IVA general (%) · pon 0 si no cobras IVA" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
       <Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>
       <Field label="IGTF 3% en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field>
       <Field label="Descuento máximo de los vendedores (%)" id="cf-md"><input id="cf-md" type="number" min={0} max={100} step="0.5" value={f.max_discount} onChange={(e) => setF({ ...f, max_discount: e.target.value })} /></Field></div>

@@ -5,12 +5,12 @@ import { usd, fdate } from '../../lib/format'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { downloadXlsx, readTable } from '../../lib/files'
 import { audit } from '../../lib/data'
-import { logoUrl } from '../../lib/logo'
+import { logoUrl, productImgUrl, uploadProductImage, removeProductImage } from '../../lib/logo'
 
-type P = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; cost?: number }
+type P = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; cost?: number; image_path?: string | null }
 
 async function load(admin: boolean) {
-  const p = await sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,active').order('name')
+  const p = await sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,active,image_path').order('name')
   if (p.error) throw new Error(p.error.message)
   const list = p.data as P[]
   if (admin) { const c = await rpc<{ id: string; cost: number }[]>('product_costs'); const m = new Map(c.map((x) => [x.id, Number(x.cost)])); list.forEach((x) => x.cost = m.get(x.id) ?? 0) }
@@ -49,9 +49,9 @@ export default function Inventario() {
       {admin && <><button className="btn" onClick={() => setEdit('new')}>+ Producto</button><button className="btn ghost" onClick={() => setImp(true)}>Importar lista</button><button className="btn ghost" onClick={() => setMoves(true)}>Movimientos</button>
         <button className="btn ghost" onClick={() => exportXlsx(list)} disabled={!list.length}>Exportar Excel</button><button className="btn ghost" onClick={() => setPdf(true)} disabled={!list.length}>PDF / Imprimir</button></>}</div>
     <div className="scroll"><table><thead><tr><th>Código</th><th>Producto</th><th className="hide-s">Categoría</th><th className="r">Existencia</th>{admin && <th className="r">Costo</th>}<th className="r">Precio detal</th><th className="r hide-s">IVA</th>{admin && <th />}</tr></thead><tbody>
-      {list.map((p) => <tr key={p.id}><td className="sub">{p.code}{p.barcode && <><br />{p.barcode}</>}</td><td><b>{p.name}</b></td><td className="hide-s sub">{p.category}</td>
+      {list.map((p) => <tr key={p.id}><td className="sub">{p.code}{p.barcode && <><br />{p.barcode}</>}</td><td><span className="prodcell">{p.image_path ? <img className="thumb sm" src={productImgUrl(p.image_path)} alt="" loading="lazy" /> : <span className="thumb sm empty" />}<b>{p.name}</b></span></td><td className="hide-s sub">{p.category}</td>
         <td className="r">{Number(p.stock) <= Number(p.min_stock) ? <span className="badge red">{Number(p.stock)}</span> : Number(p.stock)}</td>{admin && <td className="r">{usd(p.cost || 0)}</td>}
-        <td className="r">{usd(p.prices.detal || 0)}</td><td className="r hide-s sub">{p.taxable ? co.iva + '%' : 'Exento'}</td>
+        <td className="r">{usd(p.prices.detal || 0)}</td><td className="r hide-s sub">{!Number(co.iva) ? '—' : p.taxable ? co.iva + '%' : 'Exento'}</td>
         {admin && <td className="r"><button className="btn sm ghost" onClick={() => setAdj(p)}>Ajustar</button> <button className="btn sm ghost" onClick={() => setEdit(p)}>Editar</button> <button className="btn sm ghost" onClick={() => toggle(p)}>{p.active ? 'Desactivar' : 'Activar'}</button></td>}</tr>)}
       {!list.length && <tr><td colSpan={8} className="empty">{data.length ? 'No hay productos que coincidan.' : 'Aún no hay productos.' + (admin ? ' Agrega el primero o importa tu lista desde Excel.' : '')}</td></tr>}</tbody></table></div>
     {edit && <ProductModal p={edit === 'new' ? null : edit} all={data} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload() }} />}
@@ -66,7 +66,8 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const cats = [...new Set(all.map((x) => x.category))]
   const [f, setF] = useState({ code: p?.code || String(1000 + all.length), barcode: p?.barcode || '', name: p?.name || '', category: p?.category || cats[0] || 'General', taxable: p ? p.taxable : true,
     cost: p ? ((p.cost || 0) / 100).toFixed(2) : '', min: String(p?.min_stock ?? 5), stock: '0', prices: Object.fromEntries(co.price_lists.map((l) => [l.key, p?.prices[l.key] != null ? (p.prices[l.key] / 100).toFixed(2) : ''])) as Record<string, string> })
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false); const [img, setImg] = useState<File | 'quitar' | null>(null)
+  const preview = img instanceof File ? URL.createObjectURL(img) : img === 'quitar' ? '' : productImgUrl(p?.image_path)
   const save = async () => {
     const det = cents(f.prices.detal); if (!f.name.trim() || det <= 0) return toast('Nombre y precio detal son obligatorios')
     if (!f.code.trim()) return toast('Escribe el código'); if (cents(f.cost) < 0 || parseFloat(f.min) < 0) return toast('El costo y el mínimo no pueden ser negativos')
@@ -79,7 +80,10 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     const r = p ? await sb.from('products').update(row).eq('id', p.id) : await sb.from('products').insert({ ...row, company_id: co.id, stock: 0 }).select('id').single()
     if (r.error) { setBusy(false); return toast(/duplicate|unique/i.test(r.error.message) ? 'Código o código de barras repetido' : r.error.message) }
     const ini = parseFloat(f.stock) || 0
-    if (!p && ini > 0) await rpc('adjust_stock', { p_product: (r.data as any).id, p_mode: 'in', p_qty: ini, p_reason: 'Existencia inicial' }).catch((e) => toast(e.message))
+    const pid = p ? p.id : (r.data as any).id
+    if (!p && ini > 0) await rpc('adjust_stock', { p_product: pid, p_mode: 'in', p_qty: ini, p_reason: 'Existencia inicial' }).catch((e) => toast(e.message))
+    if (img instanceof File) { try { await uploadProductImage(co.id, pid, img) } catch (e: any) { toast('Producto guardado, pero la foto no se subió: ' + e.message); onDone(); return } }
+    else if (img === 'quitar' && p?.image_path) await removeProductImage(pid).catch((e) => toast(e.message))
     if (row.cost > det) toast('Aviso: el costo es mayor que el precio detal'); else toast('Producto guardado')
     onDone()
   }
@@ -88,10 +92,15 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     <Field label="Código de barras (opcional)" id="ep-b"><input id="ep-b" inputMode="numeric" maxLength={20} placeholder="Escanéalo aquí" value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} /></Field>
     <Field label="Nombre" id="ep-n"><input id="ep-n" maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
     <Field label="Categoría" id="ep-k"><input id="ep-k" list="catlist" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /><datalist id="catlist">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
-    <Field label="IVA" id="ep-t"><select id="ep-t" value={f.taxable ? '1' : '0'} onChange={(e) => setF({ ...f, taxable: e.target.value === '1' })}><option value="1">Gravado ({co.iva}%)</option><option value="0">Exento</option></select></Field>
+    {Number(co.iva) > 0 ? <Field label="IVA" id="ep-t"><select id="ep-t" value={f.taxable ? '1' : '0'} onChange={(e) => setF({ ...f, taxable: e.target.value === '1' })}><option value="1">Gravado ({co.iva}%)</option><option value="0">Exento de IVA</option></select></Field>
+      : <Field label="IVA" id="ep-t"><input id="ep-t" disabled value="El comercio no cobra IVA" /></Field>}
     <Field label="Costo ($)" id="ep-co"><input id="ep-co" type="number" min={0} step="0.01" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
     {co.price_lists.map((l) => <Field key={l.key} label={`Precio ${l.name} ($)`} id={'ep-l-' + l.key}><input id={'ep-l-' + l.key} type="number" min={0} step="0.01" inputMode="decimal" value={f.prices[l.key]} onChange={(e) => setF({ ...f, prices: { ...f.prices, [l.key]: e.target.value } })} /></Field>)}
     {!p && <Field label="Existencia inicial" id="ep-s"><input id="ep-s" type="number" min={0} step="1" value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></Field>}
+    <div className="field" style={{ gridColumn: '1/-1' }}><label>Foto del producto (opcional)</label><div className="logo-pick">
+      <div className="lp-prev">{preview ? <img src={preview} alt="Foto del producto" /> : <span>Sin foto</span>}</div>
+      <div className="tools" style={{ margin: 0 }}><label className="btn ghost" style={{ cursor: 'pointer' }}>{preview ? 'Cambiar foto' : 'Agregar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Foto del producto" onChange={(e) => { const x = e.target.files?.[0]; if (x) setImg(x); e.target.value = '' }} /></label>
+        {preview && <button type="button" className="btn ghost" onClick={() => setImg(p?.image_path ? 'quitar' : null)}>Quitar foto</button>}</div></div></div>
     <Field label="Avisarme cuando queden" id="ep-m"><input id="ep-m" type="number" min={0} step="1" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} /></Field></div>
     {cents(f.prices.detal) > 0 && <p className="note">Margen detal: {Math.round((cents(f.prices.detal) - cents(f.cost)) / cents(f.prices.detal) * 100)}%</p>}
     <button className="btn big" onClick={save} disabled={busy}>Guardar producto</button></Modal>
@@ -142,9 +151,10 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
     for (const r of rows) {
       const det = money(r[4]); if (!r[0] || seen.has(r[0]) || !det) { skip++; continue } seen.add(r[0])
       const cost = money(r[3]), stock = Math.max(0, parseFloat(r[5]) || 0), ex = all.find((p) => p.code === r[0])
-      if (ex) { const { error } = await sb.from('products').update({ prices: { ...ex.prices, detal: det }, ...(cost ? { cost } : {}) }).eq('id', ex.id); if (error) { skip++; continue }
+      const ivaCol = (r[6] || '').trim().toLowerCase(), taxable = ivaCol ? !/^(e|ex|exento|no|0|0%|n)$/.test(ivaCol) : undefined
+      if (ex) { const { error } = await sb.from('products').update({ prices: { ...ex.prices, detal: det }, ...(cost ? { cost } : {}), ...(taxable !== undefined ? { taxable } : {}) }).eq('id', ex.id); if (error) { skip++; continue }
         if (stock !== Number(ex.stock)) await rpc('adjust_stock', { p_product: ex.id, p_mode: 'set', p_qty: stock, p_reason: 'Importación de lista' }).catch(() => {}); u++ }
-      else { const { data, error } = await sb.from('products').insert({ company_id: co.id, code: r[0], name: r[1], category: r[2] || 'General', cost, prices: { detal: det, mayor: Math.round(det * 0.88) }, taxable: true, stock: 0, min_stock: 5 }).select('id').single()
+      else { const { data, error } = await sb.from('products').insert({ company_id: co.id, code: r[0], name: r[1], category: r[2] || 'General', cost, prices: { detal: det, mayor: Math.round(det * 0.88) }, taxable: taxable ?? true, stock: 0, min_stock: 5 }).select('id').single()
         if (error) { skip++; continue } if (stock > 0) await rpc('adjust_stock', { p_product: (data as any).id, p_mode: 'in', p_qty: stock, p_reason: 'Importación de lista' }).catch(() => {}); n++ }
     }
     setBusy(false); if (!n && !u) return toast('No encontré filas válidas')
@@ -152,15 +162,15 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
   }
   const fromFile = async (f?: File) => { if (!f) return
     try { const rows = (await readTable(f)).filter((r) => r.some((x) => x)); const body = rows.filter((r, i) => !(i === 0 && /c[oó]digo|nombre|producto/i.test(r.join(' '))))
-      if (!body.length) return toast('El archivo no tiene filas'); setT(body.map((r) => r.slice(0, 6).map((x) => x.replace(/[;\n]/g, ' ')).join(';')).join('\n')); toast(`${body.length} filas leídas de ${f.name}. Revísalas y presiona Importar.`) }
+      if (!body.length) return toast('El archivo no tiene filas'); setT(body.map((r) => r.slice(0, 7).map((x) => x.replace(/[;\n]/g, ' ')).join(';')).join('\n')); toast(`${body.length} filas leídas de ${f.name}. Revísalas y presiona Importar.`) }
     catch (e: any) { toast(e.message) } }
-  const plantilla = () => downloadXlsx('Plantilla productos', ['Código', 'Nombre', 'Categoría', 'Costo $', 'Precio detal $', 'Existencia'], [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24], ['2002', 'Jugo 1 L', 'Bebidas', 1.1, 1.6, 18]], [10, 30, 16, 10, 14, 11]).catch((e) => toast(e.message))
+  const plantilla = () => downloadXlsx('Plantilla productos', ['Código', 'Nombre', 'Categoría', 'Costo $', 'Precio detal $', 'Existencia', 'IVA (vacío = gravado, o escribe exento)'], [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24, ''], ['2002', 'Harina de maíz 1 kg', 'Víveres', 1.1, 1.6, 18, 'exento']], [10, 30, 16, 10, 14, 11, 22]).catch((e) => toast(e.message))
   return <Modal title="Importar lista de productos" onClose={onClose} wide>
     <div className="panel" style={{ background: 'var(--zone)', border: 0, margin: 0 }}><b>Opción 1: adjuntar un archivo</b> (Excel .xlsx o CSV)
       <div className="tools" style={{ marginTop: 8 }}><label className="btn ghost" style={{ cursor: 'pointer' }}>Elegir archivo…<input type="file" accept=".xlsx,.csv,.txt,.tsv" hidden aria-label="Archivo de productos" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = '' }} /></label>
         <button type="button" className="link" onClick={plantilla}>Descargar plantilla de Excel</button></div></div>
-    <p style={{ margin: 0 }}><b>Opción 2: pegar</b> desde Excel estas columnas (separadas por punto y coma o tabulación):</p><p className="cred" style={{ margin: 0 }}><code>código; nombre; categoría; costo; precio detal; existencia</code></p>
+    <p style={{ margin: 0 }}><b>Opción 2: pegar</b> desde Excel estas columnas (separadas por punto y coma o tabulación):</p><p className="cred" style={{ margin: 0 }}><code>código; nombre; categoría; costo; precio detal; existencia; IVA (opcional: exento)</code></p>
     <div className="field"><label htmlFor="imp-t">Lista</label><textarea id="imp-t" rows={8} value={t} onChange={(e) => setT(e.target.value)} placeholder={'2001;Galletas surtidas;Víveres;0,80;1,20;24\n2002;Jugo 1 L;Bebidas;1,10;1,60;18'} /></div>
-    <p className="note">Si el código ya existe se actualizan costo, precio detal y existencia (queda en movimientos). Filas repetidas o sin precio se omiten.</p>
+    <p className="note">Si el código ya existe se actualizan costo, precio detal, existencia (queda en movimientos) y el IVA si viene la columna. Si la columna IVA está vacía, el producto queda gravado. Filas repetidas o sin precio se omiten.</p>
     <button className="btn big" onClick={run} disabled={busy || !t.trim()}>{busy ? 'Importando…' : 'Importar'}</button></Modal>
 }
