@@ -83,3 +83,11 @@ export function LogoPicker({ companyId, path, onChange }: { companyId: string; p
       <p className="note" style={{ margin: '6px 0 0' }}>PNG, JPG o WebP. Se ajusta solo a 512 px. Aparece en el menú, las notas de entrega, los tickets y los reportes.</p></div>
   </div>
 }
+
+/** Aviso de versión nueva de la aplicación. */
+export function UpdateBanner() {
+  const [on, setOn] = useState(!!(window as any).__ccUpdate)
+  useEffect(() => { const f = () => setOn(true); window.addEventListener('cc:update', f); return () => window.removeEventListener('cc:update', f) }, [])
+  if (!on) return null
+  return <div className="updbar" role="status"><span>Hay una versión nueva del sistema.</span><button className="btn sm" onClick={() => (window as any).__ccUpdate?.()}>Actualizar</button><button className="x" aria-label="Más tarde" onClick={() => setOn(false)}>×</button></div>
+}

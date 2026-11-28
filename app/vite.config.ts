@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png', 'servtec.png', 'favicon.ico'],
       manifest: {
         name: 'Administrativo · ServTec GS', short_name: 'Administrativo', description: 'Ventas, caja e inventario para comercios en Venezuela',

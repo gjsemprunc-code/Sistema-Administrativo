@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SessionProvider, useSession } from './lib/session'
-import { ToastProvider, useToast } from './ui/kit'
+import { ToastProvider, useToast, UpdateBanner } from './ui/kit'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import Shell, { type View } from './pages/Shell'
@@ -44,4 +44,4 @@ function Routes() {
 }
 
 function WithSession() { const toast = useToast(); return <SessionProvider onNotice={toast}><Routes /></SessionProvider> }
-export default function App() { return <ToastProvider><WithSession /></ToastProvider> }
+export default function App() { return <ToastProvider><UpdateBanner /><WithSession /></ToastProvider> }

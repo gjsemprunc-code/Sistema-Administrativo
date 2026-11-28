@@ -202,3 +202,7 @@ tr.click:hover td{background:var(--zone)}
 .thumb.sm{width:36px;height:36px;border-radius:6px;object-fit:cover;flex:none;background:var(--zone)}
 .thumb.sm.empty{display:inline-block;opacity:.5}
 label.btn{display:inline-grid;place-items:center}
+.updbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:12px;background:#14120a;color:#fff;padding:10px 12px 10px 16px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:14px;max-width:calc(100% - 24px)}
+.updbar .btn{background:#ffd23f;color:#14120a}
+.updbar .x{background:none;border:0;color:#fff;font-size:20px;line-height:1;padding:0 4px}
+@media print{.updbar{display:none}}
