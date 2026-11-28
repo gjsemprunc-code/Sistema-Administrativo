@@ -118,7 +118,7 @@ export default function Vender() {
   </div>
 }
 
-function OpenShift({ onDone }: { onDone: () => void }) {
+export function OpenShift({ onDone }: { onDone: () => void }) {
   const toast = useToast(); const [u, setU] = useState('20'); const [v, setV] = useState('500'); const [busy, setBusy] = useState(false)
   const open = async () => { setBusy(true); try { await rpc('open_shift', { p_fund_usd: parseFloat(u) || 0, p_fund_ves: parseFloat(v) || 0 }); toast('Turno abierto'); onDone() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <div className="panel" style={{ maxWidth: 520 }}><h3>Abre tu turno para empezar a vender</h3><p className="note">Cuenta el fondo de caja con el que empiezas. Al cerrar, el sistema te dirá cuánto debería haber en cada método de pago.</p>

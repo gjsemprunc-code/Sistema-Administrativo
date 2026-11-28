@@ -19,7 +19,8 @@ Desarrollado por Services Technology · ServTec GS.
 - [x] Pruebas: `supabase/tests/rls_test.sql` (seguridad por comercio) y `supabase/tests/funciones_test.sql` (cálculos y permisos).
 - [x] Aplicación (React + TypeScript): inicio de sesión real, cambio obligatorio de contraseña, panel del super admin, tasa del día. Prueba de extremo a extremo: 16/16.
 - [x] Aplicación: punto de venta (escáner, cantidades, descuentos con tope, cliente por cédula, ventas en espera, pagos mixtos con IGTF, límite de crédito, comprobante en Bs, ticket 80 mm, WhatsApp). Prueba de extremo a extremo: 28/28.
-- [ ] Aplicación: ventas, caja y turnos, inventario, clientes, reportes.
+- [x] Aplicación: ventas (filtros por fecha, vendedor y método; devoluciones con autorización del administrador) y caja y turnos (conteo de billetes, retiros y gastos, cierre forzado, conciliación). Prueba de extremo a extremo: 23/23.
+- [ ] Aplicación: inventario, compras, clientes, gastos, configuración, reportes.
 - [ ] Funcionamiento sin internet (PWA) y publicación.
 - [ ] Integración con imprenta digital autorizada (SENIAT).
 

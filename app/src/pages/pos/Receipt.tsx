@@ -4,6 +4,7 @@ import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, fmtNative, type Method } from '../../lib/pos'
 import { Modal, useLoad, Loading, useToast } from '../../ui/kit'
+import ReturnModal from './Return'
 
 async function loadSale(id: string) {
   const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone), credit_notes(number,total)').eq('id', id).single()
@@ -13,7 +14,7 @@ async function loadSale(id: string) {
 
 export default function Receipt({ saleId, onClose }: { saleId: string; onClose: () => void }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
-  const { data: s, error } = useLoad(() => loadSale(saleId), [saleId]); const [mode, setMode] = useState<'carta' | 'ticket'>('carta'); const [wa, setWa] = useState<string | null>(null)
+  const { data: s, error, reload } = useLoad(() => loadSale(saleId), [saleId]); const [ret, setRet] = useState(false); const [mode, setMode] = useState<'carta' | 'ticket'>('carta'); const [wa, setWa] = useState<string | null>(null)
   if (!s) return <Modal title="Documento" onClose={onClose}><Loading error={error} /></Modal>
   const r = Number(s.rate), B = (c: number) => 'Bs ' + num(c / 100 * r), grand = Number(s.total) + Number(s.igtf)
   const ivaP = (s.sale_items.find((i: any) => Number(i.tax_rate) > 0) || { tax_rate: co.iva }).tax_rate
@@ -52,10 +53,11 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       <p style={{ fontSize: 11, margin: '10px 0 0' }}>(E) Exento de IVA. Montos en bolívares a la tasa BCV del día de la operación; el equivalente en dólares es referencial. Documento no fiscal: la factura fiscal la emite la imprenta digital autorizada.</p>
     </div>}
     <div className="tools"><button className="btn" onClick={print}>Imprimir</button><button className="btn ghost" onClick={() => setMode(mode === 'ticket' ? 'carta' : 'ticket')}>{mode === 'ticket' ? 'Formato carta' : 'Ticket 80 mm'}</button>
-      <button className="btn ghost" onClick={() => setWa(k?.phone || '')}>Enviar por WhatsApp</button><button className="btn ghost" onClick={onClose}>Cerrar</button></div>
+      <button className="btn ghost" onClick={() => setWa(k?.phone || '')}>Enviar por WhatsApp</button>{s.status !== 'devuelta' && <button className="btn ghost" onClick={() => setRet(true)}>{me!.role === 'admin' ? 'Devolución o nota de crédito' : 'Devolución (autoriza el administrador)'}</button>}<button className="btn ghost" onClick={onClose}>Cerrar</button></div>
     {wa !== null && <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid" style={{ alignItems: 'end' }}>
       <div className="field"><label htmlFor="wa-p">Teléfono del cliente</label><input id="wa-p" type="tel" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="0412-555-0000" /></div>
       {wa.replace(/\D/g, '').length >= 10 ? <a className="btn" style={{ display: 'inline-grid', placeItems: 'center', textDecoration: 'none', background: '#128c4a' }} href={waLink(wa)} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
         : <span className="note">Escribe un teléfono válido</span>}</div></div>}
+    {ret && <ReturnModal sale={s} onClose={() => setRet(false)} onDone={(n) => { setRet(false); reload(); toast('Nota de crédito ' + n + ' emitida') }} />}
   </Modal>
 }
