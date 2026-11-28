@@ -27,7 +27,7 @@ export default function Shell({ views, onRate }: { views: View[]; onRate: () => 
       <div className="who"><span><b>{me.name}</b><span className="hide-s"> · {ROLES[me.role]}</span></span><button onClick={out}>Salir</button></div>
     </aside>
     <div>
-      <div className="topbar"><h1>{v.label}</h1>{c && <NetStatus />}{c && <button className="rate" onClick={onRate}>Tasa: Bs {num(c.rate)}</button>}</div>
+      <div className="topbar"><h1>{v.label}</h1>{c && <NetStatus />}{c && <button className="rate" onClick={onRate} title={c.rate_auto ? 'Tasa oficial BCV, se actualiza sola' : 'Tasa puesta a mano'}>Tasa: Bs {num(c.rate)}{c.rate_auto === false && <small> · manual</small>}</button>}</div>
       <main className="main">{v.render()}<footer className="pagefoot"><Brand /></footer></main>
     </div>
   </div>

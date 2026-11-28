@@ -8,18 +8,21 @@ import { canSee } from '../../lib/menus'
 
 /** Tasa del día: el administrador la cambia; el vendedor solo la consulta. */
 export function RateModal({ onClose }: { onClose: () => void }) {
-  const { me, refresh } = useSession(); const toast = useToast(); const c = me!.company!
-  const [v, setV] = useState(String(c.rate || '')); const [busy, setBusy] = useState(false)
-  const save = async () => {
-    const r = parseFloat(v); if (!(r > 0)) return toast('Escribe una tasa válida')
-    setBusy(true); try { await rpc('set_rate', { p_rate: r }); await refresh(); toast('Tasa actualizada'); onClose() } catch (e: any) { toast(e.message) } finally { setBusy(false) }
-  }
+  const { me, refresh } = useSession(); const toast = useToast(); const c = me!.company!; const auto = c.rate_auto !== false
+  const [v, setV] = useState(String(c.rate || '')); const [busy, setBusy] = useState(false); const [manual, setManual] = useState(!auto)
+  const run = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); await refresh(); toast(ok); onClose() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  const save = () => { const r = parseFloat(v.replace(',', '.')); if (!(r > 0)) return toast('Escribe una tasa válida'); run(() => rpc('set_rate', { p_rate: r }), 'Tasa guardada a mano') }
   return <Modal title="Tasa del día" onClose={onClose}>
-    {me!.role === 'admin' ? <>
-      <div className="field"><label htmlFor="rv">Bolívares por dólar (tasa BCV)</label><input id="rv" type="number" step="0.01" min="0" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></div>
-      {c.rate_at && <p className="note">Última actualización: {fdate(c.rate_at)} {ftime(c.rate_at)}</p>}
-      <button className="btn big" onClick={save} disabled={busy}>Guardar tasa</button>
-    </> : <><p style={{ margin: 0 }}>La tasa de hoy es <b>Bs {num(c.rate)}</b> por dólar.</p><p className="note">Solo el administrador puede cambiarla.</p></>}
+    <div className="kpi hi"><small>{auto ? 'Tasa oficial BCV (automática)' : 'Tasa puesta a mano'}</small><span className="num">Bs {num(c.rate)}</span><em>por dólar{c.rate_at ? ' · actualizada ' + fdate(c.rate_at) + ' ' + ftime(c.rate_at) : ''}</em></div>
+    {me!.role !== 'admin' ? <p className="note">Solo el administrador puede cambiarla.</p>
+      : auto && !manual ? <>
+        <p className="note" style={{ margin: 0 }}>El sistema revisa la tasa oficial del BCV cada 30 minutos y la actualiza sola.</p>
+        <button className="btn ghost" onClick={() => setManual(true)}>Poner la tasa a mano</button></>
+      : <>
+        <div className="field"><label htmlFor="rv">Bolívares por dólar</label><input id="rv" type="number" step="0.01" min="0" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></div>
+        {auto && <p className="note" style={{ margin: 0 }}>Al guardarla a mano, la actualización automática queda desactivada hasta que la vuelvas a activar.</p>}
+        <button className="btn big" onClick={save} disabled={busy}>Guardar tasa a mano</button>
+        <button className="btn ghost" disabled={busy} onClick={() => auto ? setManual(false) : run(() => rpc('set_rate_auto', { p_on: true }), 'Tasa automática del BCV activada')}>{auto ? 'Cancelar' : 'Volver a la tasa automática del BCV'}</button></>}
   </Modal>
 }
 
@@ -51,7 +54,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   data.ncs.filter((n: any) => isMonth(n.created_at)).forEach((n: any) => n.credit_note_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) - Math.round(+i.qty * +i.price)))
   const tl = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5), tm = Math.max(1, tl[0]?.[1] || 1)
   const A: [string, string, string, () => void][] = []
-  if (!c.rate_at || dk(c.rate_at) !== dk(now)) A.push(['tag', c.rate ? 'La tasa BCV no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
+  if (c.rate_auto === false && (!c.rate_at || dk(c.rate_at) !== dk(now))) A.push(['tag', c.rate ? 'La tasa está puesta a mano y no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
   if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
   const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= 0.01 || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
   if (dif) A.push(['red', `${dif} turnos cerraron con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])

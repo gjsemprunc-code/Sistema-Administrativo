@@ -5,7 +5,7 @@ import { isNetErr, bindUser, onSyncNotice } from './offline'
 export type Company = {
   id: string; name: string; rif: string; prefix: string; rate: number; rate_at: string | null; iva: number; igtf: boolean
   taxpayer: string; max_discount: number; receipt_footer: string | null; status: string; plan: string; price_lists: { key: string; name: string }[]
-  phone: string | null; address: string | null; business_type: string; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
+  phone: string | null; address: string | null; business_type: string; rate_auto?: boolean; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
 }
 export type Me = { id: string; name: string; username: string; role: 'super' | 'admin' | 'empleado'; must_change_password: boolean; menus?: string[] | null; company: Company | null }
 
@@ -23,7 +23,7 @@ const IDLE_MS = 15 * 60 * 1000
 export function SessionProvider({ children, onNotice }: { children: ReactNode; onNotice: (m: string) => void }) {
   const [me, setMe] = useState<Me | null>(null)
   const [loading, setLoading] = useState(true)
-  const idle = useRef<number | undefined>(undefined)
+  const idle = useRef<number | undefined>(undefined); const last = useRef('')
 
   const refresh = useCallback(async () => {
     const { data } = await sb.auth.getSession()
@@ -34,8 +34,19 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
       if (isNetErr(e)) { const c = localStorage.getItem(key); if (c) { const m = JSON.parse(c) as Me; setMe(m); bindUser(m.id); return } }
     }
     if (!w) { localStorage.removeItem(key); await sb.auth.signOut(); setMe(null); onNotice('Tu acceso está desactivado o el comercio está suspendido.'); return }
-    localStorage.setItem(key, JSON.stringify(w)); setMe(w); bindUser(w.id)
+    const js = JSON.stringify(w); localStorage.setItem(key, js); bindUser(w.id)
+    if (js === last.current) return                       // sin cambios: no se vuelve a dibujar todo
+    const prev = last.current ? (JSON.parse(last.current) as Me) : null; last.current = js; setMe(w)
+    if (prev?.company && w.company && Number(prev.company.rate) !== Number(w.company.rate)) onNotice('La tasa del día cambió a Bs ' + Number(w.company.rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
   }, [onNotice])
+
+  // la tasa y los permisos se vuelven a consultar cada 3 minutos y al volver a la aplicación
+  useEffect(() => {
+    if (!me) return
+    const tick = () => { if (navigator.onLine && document.visibilityState === 'visible') refresh().catch(() => {}) }
+    const t = window.setInterval(tick, 3 * 60 * 1000); document.addEventListener('visibilitychange', tick)
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', tick) }
+  }, [!!me, refresh]) // eslint-disable-line
 
   useEffect(() => onSyncNotice(onNotice), [onNotice])
   useEffect(() => {
@@ -45,7 +56,7 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
   }, [refresh])
 
   const logout = useCallback(async (why?: string) => {
-    await sb.auth.signOut(); setMe(null); if (why) onNotice(why)
+    await sb.auth.signOut(); last.current = ''; setMe(null); if (why) onNotice(why)
   }, [onNotice])
 
   // cierre de sesión por inactividad

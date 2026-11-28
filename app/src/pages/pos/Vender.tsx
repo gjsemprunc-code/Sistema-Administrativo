@@ -23,7 +23,7 @@ async function load(uid: string) {
 }
 
 export default function Vender() {
-  const { me } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
+  const { me, refresh } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
   const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null); const [err, setErr] = useState('')
   const reload = () => (!navigator.onLine && loadCache(me!.id, 'pos') ? Promise.reject(new Error('Failed to fetch')) : load(me!.id)).then((d) => { saveCache(me!.id, 'pos', d); setData(d) }).catch((e) => { const c = isNetErr(e) && loadCache<Awaited<ReturnType<typeof load>>>(me!.id, 'pos'); if (c) setData(c.data); else setErr(e.message) })
   const sync = useSync(); const offline = !sync.online; const [pend, setPend] = useState<Pending | null>(null)
@@ -117,7 +117,7 @@ export default function Vender() {
         const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, items: lines, payments }
         if (!offline) {
           try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload(); setDoc(r.id); toast('Venta ' + r.number + ' registrada'); return }
-          catch (e) { if (!isNetErr(e)) throw e }
+          catch (e) { if (!isNetErr(e)) { if (/tasa/i.test((e as Error).message)) { await refresh(); throw new Error('La tasa del día cambió y ya se actualizó. Revisa los montos y vuelve a cobrar.') } throw e } }
         }
         if (payments.some((x) => x.method === 'credito')) throw new Error('Las ventas a crédito requieren conexión a internet')
         // sin conexión: guardar en el equipo y mostrar comprobante provisional
