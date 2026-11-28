@@ -11,9 +11,19 @@ Desarrollado por Services Technology · ServTec GS.
 
 ## Estado
 - [x] Migración 001: estructura, roles y seguridad por comercio (21 comprobaciones de seguridad aprobadas).
-- [ ] Migración 002: funciones del servidor (ventas, notas de crédito, compras, turnos).
+- [x] Migración 002: plataforma (comercios, usuarios, contraseñas, configuración, listas de precios).
+- [x] Migración 003: turnos de caja y registro de ventas (precios, descuentos, IVA, IGTF, crédito y vuelto calculados en el servidor).
+- [x] Migración 004: devoluciones con autorización, abonos, compras, gastos, ajustes de inventario y conciliación.
+- [x] Pruebas: `supabase/tests/rls_test.sql` (seguridad por comercio) y `supabase/tests/funciones_test.sql` (cálculos y permisos).
 - [ ] Aplicación web instalable (PWA) con funcionamiento sin internet.
 - [ ] Integración con imprenta digital autorizada (SENIAT).
+
+## Cómo probar la base de datos
+```bash
+python3 scripts/sql.py supabase/tests/rls_test.sql
+python3 scripts/sql.py supabase/tests/funciones_test.sql
+```
+Ambas terminan con un error intencional que contiene los resultados y deshace todos los cambios.
 
 ## Seguridad
 Ninguna clave se guarda en este repositorio. Las claves de Supabase se configuran como variables de entorno o secretos.
