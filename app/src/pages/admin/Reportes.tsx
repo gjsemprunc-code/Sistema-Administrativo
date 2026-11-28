@@ -14,7 +14,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 async function load(from: string, to: string) {
   const a = new Date(from + 'T00:00').toISOString(), b = new Date(new Date(to + 'T00:00').getTime() + 864e5).toISOString()
   // El servidor solo entrega los datos si la sección Reportes está habilitada para este usuario.
-  return rpc<{ sales: any[]; credits: any[]; purchases: any[]; expenses: any[]; shifts: any[]; users: any[]; customers: any[]; suppliers: any[] }>('report_range', { p_from: a, p_to: b })
+  return rpc<{ sales: any[]; credits: any[]; purchases: any[]; expenses: any[]; expenses_blocked?: boolean; shifts: any[]; users: any[]; customers: any[]; suppliers: any[] }>('report_range', { p_from: a, p_to: b })
 }
 async function loadNow() {
   const r = await rpc<{ products: any[]; customers: any[] }>('report_now')
@@ -52,7 +52,8 @@ function build(k: string, d: any, now: any, rate: number): Rep {
     case 'utilidad': { const ventas = S.reduce((a: number, s: any) => a + +s.subtotal, 0) - N.reduce((a: number, n: any) => a + +n.subtotal, 0)
       const costo = S.reduce((a: number, s: any) => a + itemsCost(s.sale_items), 0) - N.reduce((a: number, n: any) => a + itemsCost(n.credit_note_items), 0)
       const by: Record<string, number> = {}; d.expenses.filter((e: any) => e.kind !== 'retiro').forEach((e: any) => by[e.category] = (by[e.category] || 0) + +e.usd); const tg = Object.values(by).reduce((a, b) => a + b, 0)
-      return { cols: ['Concepto', 'Monto'], money: [1], sum: [], rows: [['Ventas netas (sin IVA ni IGTF)', ventas], ['Costo de lo vendido', -costo], ['Ganancia bruta', ventas - costo], ...Object.entries(by).map(([c, v]) => ['Gasto: ' + c, -v] as (string | number)[]), ['Total gastos', -tg], ['UTILIDAD NETA', ventas - costo - tg]] } }
+      return { cols: ['Concepto', 'Monto'], money: [1], sum: [], rows: [['Ventas netas (sin IVA ni IGTF)', ventas], ['Costo de lo vendido', -costo], ['Ganancia bruta', ventas - costo], ...(d.expenses_blocked ? [['Gastos: no incluidos (la sección Gastos está bloqueada)', 0], ['UTILIDAD (sin gastos)', ventas - costo]] as (string | number)[][]
+        : [...Object.entries(by).map(([c, v]) => ['Gasto: ' + c, -v] as (string | number)[]), ['Total gastos', -tg], ['UTILIDAD NETA', ventas - costo - tg]])] } }
     case 'gastos': return { cols: ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Registró', 'Monto $'], money: [5], sum: [5], rows: d.expenses.map((e: any) => [fdate(e.created_at), e.kind === 'retiro' ? 'Retiro' : 'Gasto', e.category, e.description, uname(e.user_id), +e.usd]) }
     case 'compras': return { cols: ['Fecha', 'Número', 'Proveedor', 'Factura', 'Estado', 'Total'], money: [5], sum: [5], rows: d.purchases.map((p: any) => [fdate(p.created_at), p.number, d.suppliers.find((s: any) => s.id === p.supplier_id)?.name || '—', p.supplier_doc || '—', p.status === 'pagada' ? 'Pagada' : 'Pendiente', +p.total]) }
     case 'turnos': return { cols: ['Cajero', 'Apertura', 'Cierre', 'Efectivo $ esperado', 'Contado $', 'Diferencia $', 'Efectivo Bs esperado', 'Contado Bs', 'Diferencia Bs', 'Cerrado por'], money: [3, 4, 5], sum: [5, 8],
@@ -81,7 +82,7 @@ export default function Reportes() {
   const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
     downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await audit(co.id, 'Descargó el reporte ' + title); toast('Descargando ' + title) }
   return <>
-    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => id !== 'compras' || canSee(me, 'compras')).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
+    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos'))).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
     <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
       <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>
