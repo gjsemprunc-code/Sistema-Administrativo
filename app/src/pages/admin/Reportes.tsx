@@ -1,0 +1,103 @@
+import { useState } from 'react'
+import { sb, rpc } from '../../lib/supabase'
+import { useSession } from '../../lib/session'
+import { usd, num, fdate, ftime } from '../../lib/format'
+import { M, type Method } from '../../lib/pos'
+import { fetchAll, downloadCsv, audit } from '../../lib/data'
+import { useLoad, Loading, useToast } from '../../ui/kit'
+
+type Rep = { cols: string[]; money: number[]; sum: number[]; rows: (string | number)[][] }
+const day = (d: Date) => d.toISOString().slice(0, 10)
+
+async function load(from: string, to: string) {
+  const a = new Date(from + 'T00:00').toISOString(), b = new Date(new Date(to + 'T00:00').getTime() + 864e5).toISOString()
+  const [sales, credits, purchases, expenses, shifts, users, customers, suppliers] = await Promise.all([
+    fetchAll(() => sb.from('sales').select('id,number,created_at,user_id,customer_id,subtotal,iva,total,igtf,discount,sale_items(name,qty,price,cost,tax_rate),payments(method,amount_native,usd)').gte('created_at', a).lt('created_at', b).order('created_at')),
+    fetchAll(() => sb.from('credit_notes').select('id,number,created_at,customer_id,subtotal,iva,total,credit_note_items(name,qty,price,cost,tax_rate)').gte('created_at', a).lt('created_at', b).order('created_at')),
+    fetchAll(() => sb.from('purchases').select('number,created_at,supplier_id,supplier_doc,total,status').gte('created_at', a).lt('created_at', b).order('created_at')),
+    fetchAll(() => sb.from('expenses').select('created_at,kind,category,description,user_id,usd').gte('created_at', a).lt('created_at', b).order('created_at')),
+    fetchAll(() => sb.from('shifts').select('user_id,opened_at,closed_at,closed_by,expected,counted').eq('status', 'cerrado').gte('closed_at', a).lt('closed_at', b).order('closed_at')),
+    fetchAll(() => sb.from('profiles').select('id,name')), fetchAll(() => sb.from('customers').select('id,name,doc,phone')), fetchAll(() => sb.from('suppliers').select('id,name')),
+  ])
+  return { sales, credits, purchases, expenses, shifts, users, customers, suppliers }
+}
+async function loadNow() {
+  const [p, c, b, k] = await Promise.all([fetchAll(() => sb.from('products').select('id,code,name,category,stock,prices,active').order('name')), rpc<any[]>('product_costs'), rpc<any[]>('customer_balances'), fetchAll(() => sb.from('customers').select('id,name,doc,phone'))])
+  const cost = new Map(c.map((x) => [x.id, Number(x.cost)])); const bal = new Map(b.map((x) => [x.customer_id, Number(x.balance)]))
+  return { products: p.map((x: any) => ({ ...x, cost: cost.get(x.id) || 0 })), customers: k.map((x: any) => ({ ...x, balance: bal.get(x.id) || 0 })) }
+}
+
+const LIST: [string, string, boolean?][] = [['dia', 'Ventas por día'], ['producto', 'Por producto'], ['metodo', 'Por método de pago'], ['vendedor', 'Por vendedor'], ['libro', 'Libro de ventas'], ['utilidad', 'Utilidad neta'],
+  ['gastos', 'Gastos'], ['compras', 'Compras'], ['turnos', 'Turnos y diferencias'], ['descuentos', 'Descuentos'], ['inventario', 'Inventario valorizado', true], ['cobrar', 'Cuentas por cobrar', true]]
+
+function build(k: string, d: any, now: any, rate: number): Rep {
+  const uname = (id: string) => d?.users.find((u: any) => u.id === id)?.name || '—'
+  const cust = (id: string | null) => d?.customers.find((c: any) => c.id === id)
+  const S = d?.sales || [], N = d?.credits || []
+  const itemsCost = (it: any[]) => it.reduce((a, i) => a + Number(i.cost) * Number(i.qty), 0)
+  switch (k) {
+    case 'dia': { const g: Record<string, number[]> = {}
+      S.forEach((s: any) => { const x = g[s.created_at.slice(0, 10)] ||= [0, 0, 0, 0, 0]; x[0]++; x[1] += +s.subtotal; x[2] += +s.iva; x[3] += +s.total; x[4] += +s.subtotal - itemsCost(s.sale_items) })
+      N.forEach((n: any) => { const x = g[n.created_at.slice(0, 10)] ||= [0, 0, 0, 0, 0]; x[1] -= +n.subtotal; x[2] -= +n.iva; x[3] -= +n.total; x[4] -= +n.subtotal - itemsCost(n.credit_note_items) })
+      return { cols: ['Fecha', 'Ventas', 'Subtotal', 'IVA', 'Total neto', 'Ganancia bruta'], money: [2, 3, 4, 5], sum: [1, 2, 3, 4, 5], rows: Object.keys(g).sort().reverse().map((x) => [x.split('-').reverse().join('/'), ...g[x]]) } }
+    case 'producto': { const g: Record<string, number[]> = {}
+      S.forEach((s: any) => s.sale_items.forEach((i: any) => { const x = g[i.name] ||= [0, 0, 0]; x[0] += +i.qty; x[1] += Math.round(+i.price * +i.qty); x[2] += Math.round(+i.cost * +i.qty) }))
+      N.forEach((n: any) => n.credit_note_items.forEach((i: any) => { const x = g[i.name] ||= [0, 0, 0]; x[0] -= +i.qty; x[1] -= Math.round(+i.price * +i.qty); x[2] -= Math.round(+i.cost * +i.qty) }))
+      return { cols: ['Producto', 'Unidades netas', 'Vendido (sin IVA)', 'Costo', 'Ganancia'], money: [2, 3, 4], sum: [1, 2, 3, 4], rows: Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).map(([n, x]) => [n, x[0], x[1], x[2], x[1] - x[2]]) } }
+    case 'metodo': { const g: Record<string, number[]> = {}
+      S.forEach((s: any) => s.payments.forEach((p: any) => { const x = g[p.method] ||= [0, 0, 0]; x[0]++; x[1] += +p.amount_native; x[2] += +p.usd }))
+      const rows: (string | number)[][] = Object.entries(g).map(([m, x]) => [M[m as Method].n, x[0], M[m as Method].cur === 'USD' ? usd(Math.round(x[1] * 100)) : 'Bs ' + num(x[1]), x[2]])
+      const rf = N.reduce((a: number, n: any) => a + +n.total, 0); if (rf) rows.push(['Reintegros por devoluciones', N.length, '', -rf])
+      return { cols: ['Método', 'Pagos', 'Monto en moneda original', 'Equivalente $'], money: [3], sum: [1, 3], rows } }
+    case 'vendedor': { const g: Record<string, number[]> = {}; S.forEach((s: any) => { const x = g[s.user_id] ||= [0, 0]; x[0]++; x[1] += +s.total })
+      return { cols: ['Vendedor', 'Ventas', 'Total', 'Ticket promedio'], money: [2, 3], sum: [1, 2], rows: Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).map(([u, x]) => [uname(u), x[0], x[1], Math.round(x[1] / x[0])]) } }
+    case 'libro': { const docs = [...S.map((s: any) => ({ t: s.created_at, tipo: 'Venta', x: s, it: s.sale_items, sg: 1 })), ...N.map((n: any) => ({ t: n.created_at, tipo: 'Nota de crédito', x: n, it: n.credit_note_items, sg: -1 }))].sort((a, b) => a.t.localeCompare(b.t))
+      return { cols: ['Fecha', 'Tipo', 'Documento', 'Cliente', 'Cédula/RIF', 'Exento', 'Base imponible', 'IVA', 'IGTF', 'Total'], money: [5, 6, 7, 8, 9], sum: [5, 6, 7, 8, 9],
+        rows: docs.map(({ t, tipo, x, it, sg }) => { const c = cust(x.customer_id); const ex = it.filter((i: any) => !+i.tax_rate).reduce((a: number, i: any) => a + Math.round(+i.price * +i.qty), 0)
+          return [fdate(t), tipo, x.number, c?.name || 'Cliente general', c?.doc || '—', sg * ex, sg * (+x.subtotal - ex), sg * +x.iva, sg * +(x.igtf || 0), sg * (+x.total + +(x.igtf || 0))] }) } }
+    case 'utilidad': { const ventas = S.reduce((a: number, s: any) => a + +s.subtotal, 0) - N.reduce((a: number, n: any) => a + +n.subtotal, 0)
+      const costo = S.reduce((a: number, s: any) => a + itemsCost(s.sale_items), 0) - N.reduce((a: number, n: any) => a + itemsCost(n.credit_note_items), 0)
+      const by: Record<string, number> = {}; d.expenses.filter((e: any) => e.kind !== 'retiro').forEach((e: any) => by[e.category] = (by[e.category] || 0) + +e.usd); const tg = Object.values(by).reduce((a, b) => a + b, 0)
+      return { cols: ['Concepto', 'Monto'], money: [1], sum: [], rows: [['Ventas netas (sin IVA ni IGTF)', ventas], ['Costo de lo vendido', -costo], ['Ganancia bruta', ventas - costo], ...Object.entries(by).map(([c, v]) => ['Gasto: ' + c, -v] as (string | number)[]), ['Total gastos', -tg], ['UTILIDAD NETA', ventas - costo - tg]] } }
+    case 'gastos': return { cols: ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Registró', 'Monto $'], money: [5], sum: [5], rows: d.expenses.map((e: any) => [fdate(e.created_at), e.kind === 'retiro' ? 'Retiro' : 'Gasto', e.category, e.description, uname(e.user_id), +e.usd]) }
+    case 'compras': return { cols: ['Fecha', 'Número', 'Proveedor', 'Factura', 'Estado', 'Total'], money: [5], sum: [5], rows: d.purchases.map((p: any) => [fdate(p.created_at), p.number, d.suppliers.find((s: any) => s.id === p.supplier_id)?.name || '—', p.supplier_doc || '—', p.status === 'pagada' ? 'Pagada' : 'Pendiente', +p.total]) }
+    case 'turnos': return { cols: ['Cajero', 'Apertura', 'Cierre', 'Efectivo $ esperado', 'Contado $', 'Diferencia $', 'Efectivo Bs esperado', 'Contado Bs', 'Diferencia Bs', 'Cerrado por'], money: [3, 4, 5], sum: [5, 8],
+      rows: d.shifts.map((s: any) => [uname(s.user_id), fdate(s.opened_at) + ' ' + ftime(s.opened_at), fdate(s.closed_at) + ' ' + ftime(s.closed_at), Math.round(+s.expected.usd * 100), Math.round(+s.counted.usd * 100), Math.round((+s.counted.usd - +s.expected.usd) * 100),
+        'Bs ' + num(+s.expected.ves), 'Bs ' + num(+s.counted.ves), +(+s.counted.ves - +s.expected.ves).toFixed(2), uname(s.closed_by || s.user_id)]) }
+    case 'descuentos': return { cols: ['Fecha', 'Documento', 'Vendedor', 'Cliente', 'Total sin descuento', 'Descuento'], money: [4, 5], sum: [4, 5], rows: S.filter((s: any) => +s.discount > 0).map((s: any) => [fdate(s.created_at), s.number, uname(s.user_id), cust(s.customer_id)?.name || 'Cliente general', +s.subtotal + +s.discount, +s.discount]) }
+    case 'inventario': return { cols: ['Código', 'Producto', 'Categoría', 'Existencia', 'Costo', 'Valor a costo', 'Precio detal', 'Valor a venta'], money: [4, 5, 6, 7], sum: [3, 5, 7],
+      rows: (now?.products || []).filter((p: any) => p.active).map((p: any) => [p.code, p.name, p.category, +p.stock, p.cost, Math.round(+p.stock * p.cost), p.prices.detal || 0, Math.round(+p.stock * (p.prices.detal || 0))]) }
+    case 'cobrar': return { cols: ['Cliente', 'Cédula/RIF', 'Teléfono', 'Saldo $', 'Saldo Bs'], money: [3], sum: [3], rows: (now?.customers || []).filter((c: any) => c.balance > 0).map((c: any) => [c.name, c.doc || '—', c.phone || '—', c.balance, 'Bs ' + num(c.balance / 100 * rate)]) }
+  }
+  return { cols: [], money: [], sum: [], rows: [] }
+}
+
+export default function Reportes() {
+  const { me } = useSession(); const co = me!.company!; const toast = useToast()
+  const today = day(new Date()); const first = (() => { const x = new Date(); x.setDate(1); return day(x) })()
+  const [k, setK] = useState('dia'); const [from, setFrom] = useState(first); const [to, setTo] = useState(today)
+  const noRange = LIST.find((x) => x[0] === k)![2]
+  const { data, error } = useLoad(() => load(from, to), [from, to]); const { data: now } = useLoad(loadNow, [])
+  const rng = (r: string) => { const d = new Date(); setTo(day(d)); if (r === 'hoy') setFrom(day(d)); else if (r === 'mes') { d.setDate(1); setFrom(day(d)) } else { d.setDate(d.getDate() - 29); setFrom(day(d)) } }
+  const ready = noRange ? !!now : !!data
+  const rep = ready ? build(k, data, now, co.rate) : null
+  const tot = rep ? rep.cols.map((_, i) => i === 0 ? 'Total' : rep.sum.includes(i) ? rep.rows.reduce((a, r) => a + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0) : '') : []
+  const cell = (v: string | number, i: number) => rep!.money.includes(i) && typeof v === 'number' ? usd(v) : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : v
+  const title = LIST.find((x) => x[0] === k)![1]
+  const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
+    downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await audit(co.id, 'Descargó el reporte ' + title); toast('Descargando ' + title) }
+  return <>
+    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
+    <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
+      <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
+      <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>
+      <div className="chips" style={{ alignSelf: 'end' }}>{[['hoy', 'Hoy'], ['mes', 'Este mes'], ['30', '30 días']].map(([r, n]) => <button key={r} className="chip" onClick={() => rng(r)}>{n}</button>)}</div></>}
+      <span style={{ marginLeft: 'auto', alignSelf: 'end', display: 'flex', gap: 8 }}><button className="btn" onClick={csv} disabled={!rep}>Descargar Excel (CSV)</button><button className="btn ghost" onClick={() => { try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button></span></div>
+    {!rep ? <Loading error={error} /> : <div className="panel inv-doc" style={{ background: 'var(--card)', color: 'var(--ink)' }}>
+      <h3>{title} · {co.name}</h3><p className="note" style={{ marginBottom: 8 }}>{noRange ? 'Al ' + fdate(Date.now()) : `Del ${from.split('-').reverse().join('/')} al ${to.split('-').reverse().join('/')}`} · montos en dólares, tasa actual Bs {num(co.rate)}</p>
+      <div className="scroll"><table><thead><tr>{rep.cols.map((c, i) => <th key={i} className={i ? 'r' : ''}>{c}</th>)}</tr></thead><tbody>
+        {rep.rows.map((r, j) => <tr key={j}>{r.map((v, i) => <td key={i} className={i ? 'r' : ''}>{cell(v, i)}</td>)}</tr>)}
+        {!rep.rows.length && <tr><td colSpan={rep.cols.length} className="empty">{noRange ? 'No hay datos para mostrar.' : 'No hay datos en este periodo.'}</td></tr>}
+        {rep.rows.length > 0 && rep.sum.length > 0 && <tr>{tot.map((v, i) => <td key={i} className={i ? 'r' : ''}><b>{typeof v === 'number' ? cell(v, i) : v}</b></td>)}</tr>}</tbody></table></div></div>}
+  </>
+}

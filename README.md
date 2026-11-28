@@ -21,9 +21,13 @@ Desarrollado por Services Technology · ServTec GS.
 - [x] Aplicación: punto de venta (escáner, cantidades, descuentos con tope, cliente por cédula, ventas en espera, pagos mixtos con IGTF, límite de crédito, comprobante en Bs, ticket 80 mm, WhatsApp). Prueba de extremo a extremo: 28/28.
 - [x] Aplicación: ventas (filtros por fecha, vendedor y método; devoluciones con autorización del administrador) y caja y turnos (conteo de billetes, retiros y gastos, cierre forzado, conciliación). Prueba de extremo a extremo: 23/23.
 - [x] Aplicación: inventario (productos, código de barras, ajustes, movimientos, importación desde Excel), compras y proveedores, clientes (abonos, límite de crédito, historial, WhatsApp). Prueba de extremo a extremo: 30/30.
-- [ ] Aplicación: gastos, configuración, usuarios del comercio, listas de precios, reportes.
+- [x] Aplicación: inicio con alertas e indicadores, gastos, configuración (IVA, IGTF, tope de descuento, mensaje al pie), listas de precios con ajuste masivo, usuarios del comercio y 12 reportes con descarga a Excel. Prueba de extremo a extremo: 39/39.
+- [ ] Logo del comercio en el comprobante (requiere almacenamiento de archivos).
 - [ ] Funcionamiento sin internet (PWA) y publicación.
 - [ ] Integración con imprenta digital autorizada (SENIAT).
+
+## Pruebas de extremo a extremo de la aplicación
+`app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30) y `admin-gestion` (39). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
 
 ## Cómo probar la base de datos
 ```bash

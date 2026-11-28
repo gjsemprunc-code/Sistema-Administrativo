@@ -12,6 +12,9 @@ import Caja from './pages/pos/Caja'
 import Inventario from './pages/admin/Inventario'
 import Compras from './pages/admin/Compras'
 import Clientes from './pages/admin/Clientes'
+import Gastos from './pages/admin/Gastos'
+import Config, { Usuarios } from './pages/admin/Config'
+import Reportes from './pages/admin/Reportes'
 
 function Routes() {
   const { me, loading } = useSession(); const [rate, setRate] = useState(false)
@@ -24,14 +27,17 @@ function Routes() {
     { id: 'sa-comercios', label: 'Comercios', roles: ['super'], render: () => <SuperComercios /> },
     { id: 'sa-usuarios', label: 'Usuarios', roles: ['super'], render: () => <SuperUsuarios /> },
     { id: 'sa-actividad', label: 'Actividad', roles: ['super'], render: () => <SuperActividad /> },
-    { id: 'inicio', label: 'Inicio', roles: ['admin'], render: () => <AdminInicio onRate={() => setRate(true)} /> },
+    { id: 'inicio', label: 'Inicio', roles: ['admin'], render: () => <AdminInicio onRate={() => setRate(true)} go={(v) => { location.hash = v }} /> },
     { id: 'vender', label: 'Vender', roles: ['admin', 'empleado'], render: () => <Vender /> },
     { id: 'ventas', label: 'Ventas', roles: ['admin', 'empleado'], render: () => <Ventas /> },
     { id: 'caja', label: 'Caja y turnos', roles: ['admin', 'empleado'], render: () => <Caja /> },
     { id: 'inventario', label: 'Inventario', roles: ['admin', 'empleado'], render: () => <Inventario /> },
     { id: 'compras', label: 'Compras', roles: ['admin'], render: () => <Compras /> },
+    { id: 'gastos', label: 'Gastos', roles: ['admin'], render: () => <Gastos /> },
     { id: 'clientes', label: 'Clientes', roles: ['admin', 'empleado'], render: () => <Clientes /> },
-    { id: 'reportes', label: 'Reportes', roles: ['admin'], render: P('Reportes') },
+    { id: 'reportes', label: 'Reportes', roles: ['admin'], render: () => <Reportes /> },
+    { id: 'usuarios', label: 'Usuarios', roles: ['admin'], render: () => <Usuarios /> },
+    { id: 'config', label: 'Configuración', roles: ['admin'], render: () => <Config /> },
     { id: 'cuenta', label: 'Mi cuenta', roles: ['super', 'admin', 'empleado'], render: () => <ChangePassword /> },
   ]
   return <><Shell views={views} onRate={() => setRate(true)} />{rate && <RateModal onClose={() => setRate(false)} />}</>

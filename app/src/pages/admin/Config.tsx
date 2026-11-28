@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import { sb, rpc } from '../../lib/supabase'
+import { useSession } from '../../lib/session'
+import { ROLES } from '../../lib/format'
+import { audit } from '../../lib/data'
+import { useLoad, Loading, Modal, Field, Credentials, useToast } from '../../ui/kit'
+
+export default function Config() {
+  const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
+  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '' })
+  const [busy, setBusy] = useState(false); const [list, setList] = useState(false); const [bulk, setBulk] = useState(false)
+  const save = async () => {
+    const iva = parseFloat(f.iva), md = parseFloat(f.max_discount)
+    if (isNaN(iva) || iva < 0 || iva > 100) return toast('El IVA debe estar entre 0 y 100'); if (isNaN(md) || md < 0 || md > 100) return toast('El descuento máximo debe estar entre 0 y 100')
+    if (!f.name.trim()) return toast('Escribe el nombre del comercio'); setBusy(true)
+    try { await rpc('update_settings', { p: { ...f, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
+  }
+  return <div className="cols">
+    <div className="panel"><h3>Datos del comercio</h3><div className="fgrid">
+      <Field label="Nombre" id="cf-n"><input id="cf-n" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <Field label="RIF" id="cf-r"><input id="cf-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
+      <Field label="Teléfono" id="cf-p"><input id="cf-p" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+      <Field label="Dirección" id="cf-a"><input id="cf-a" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
+      <Field label="Prefijo de documentos" id="cf-x"><input id="cf-x" maxLength={4} value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value.toUpperCase() })} /></Field></div>
+      <h3 style={{ marginTop: 16 }}>Impuestos y ventas</h3><div className="fgrid">
+      <Field label="IVA general (%)" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
+      <Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>
+      <Field label="IGTF 3% en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field>
+      <Field label="Descuento máximo de los vendedores (%)" id="cf-md"><input id="cf-md" type="number" min={0} max={100} step="0.5" value={f.max_discount} onChange={(e) => setF({ ...f, max_discount: e.target.value })} /></Field></div>
+      <p className="note" style={{ marginTop: 8 }}>Confirma con tu contador si debes cobrar IGTF. Se aplica a pagos en efectivo $ y Zelle, solo sobre lo que se aplica a la cuenta.</p>
+      <h3 style={{ marginTop: 16 }}>Comprobante</h3>
+      <Field label="Mensaje al pie" id="cf-ft"><input id="cf-ft" maxLength={120} placeholder="Gracias por su compra · Cambios en 7 días con este ticket" value={f.receipt_footer} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></Field>
+      <button className="btn" style={{ marginTop: 12 }} onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar configuración'}</button></div>
+    <div className="panel"><h3>Listas de precios</h3><table><tbody>{c.price_lists.map((l) => <tr key={l.key}><td><b>{l.name}</b></td><td className="sub r">{l.key === 'detal' ? 'lista base' : ''}</td></tr>)}</tbody></table>
+      <div className="tools" style={{ marginTop: 10 }}><button className="btn ghost" onClick={() => setList(true)}>+ Nueva lista</button><button className="btn ghost" onClick={() => setBulk(true)}>Ajuste masivo de precios</button></div>
+      <p className="note">Cada cliente tiene su lista asignada en Clientes. Los precios de cada producto se editan en Inventario.</p>
+      <h3 style={{ marginTop: 16 }}>Plan</h3><p className="note">Plan <b>{c.plan}</b>. Próximo documento con prefijo <b>{c.prefix}</b>. Para cambiar de plan o agregar administradores, contacta a soporte.</p></div>
+    {list && <NewList onClose={() => setList(false)} onDone={async () => { setList(false); await refresh() }} />}
+    {bulk && <BulkPrices onClose={() => setBulk(false)} />}
+  </div>
+}
+
+function NewList({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const toast = useToast(); const [n, setN] = useState(''); const [d, setD] = useState('15'); const [busy, setBusy] = useState(false)
+  const save = async () => { setBusy(true); try { await rpc('add_price_list', { p_name: n, p_discount: parseFloat(d) || 0 }); toast('Lista ' + n.trim() + ' creada'); onDone() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <Modal title="Nueva lista de precios" onClose={onClose}><Field label="Nombre" id="nl-n"><input id="nl-n" maxLength={20} placeholder="Ej.: Distribuidor" value={n} onChange={(e) => setN(e.target.value)} /></Field>
+    <Field label="Calcular desde Detal con un descuento de (%)" id="nl-p"><input id="nl-p" type="number" min={0} max={99} step="0.5" value={d} onChange={(e) => setD(e.target.value)} /></Field>
+    <button className="btn big" onClick={save} disabled={busy}>Crear lista</button></Modal>
+}
+
+function BulkPrices({ onClose }: { onClose: () => void }) {
+  const { me } = useSession(); const c = me!.company!; const toast = useToast()
+  const { data, error } = useLoad(async () => { const [p, k] = await Promise.all([sb.from('products').select('id,category,prices'), rpc<{ id: string; cost: number }[]>('product_costs')]); if (p.error) throw new Error(p.error.message); const m = new Map(k.map((x) => [x.id, Number(x.cost)])); return (p.data as any[]).map((x) => ({ ...x, cost: m.get(x.id) || 0 })) }, [])
+  const [f, setF] = useState({ list: 'detal', cat: '', mode: 'pct', v: '' }); const [busy, setBusy] = useState(false)
+  if (!data) return <Modal title="Ajuste masivo de precios" onClose={onClose}><Loading error={error} /></Modal>
+  const cats = [...new Set(data.map((p) => p.category))]
+  const run = async () => { const v = parseFloat(f.v); if (isNaN(v)) return toast('Escribe el porcentaje'); setBusy(true); let n = 0
+    for (const p of data.filter((x) => !f.cat || x.category === f.cat)) { const base = p.prices[f.list] ?? p.prices.detal ?? 0; const nv = f.mode === 'pct' ? Math.round(base * (1 + v / 100)) : Math.round(p.cost * (1 + v / 100))
+      if (nv > 0) { const { error } = await sb.from('products').update({ prices: { ...p.prices, [f.list]: nv } }).eq('id', p.id); if (!error) n++ } }
+    await audit(c.id, `Ajuste masivo en lista ${c.price_lists.find((l) => l.key === f.list)?.name}${f.cat ? ' (' + f.cat + ')' : ''}: ${f.mode === 'pct' ? v + '%' : 'margen ' + v + '% sobre costo'} a ${n} productos`)
+    setBusy(false); toast(n + ' precios ajustados'); onClose() }
+  return <Modal title="Ajuste masivo de precios" onClose={onClose}><div className="fgrid">
+    <Field label="Lista" id="bk-l"><select id="bk-l" value={f.list} onChange={(e) => setF({ ...f, list: e.target.value })}>{c.price_lists.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></Field>
+    <Field label="Categoría" id="bk-c"><select id="bk-c" value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })}><option value="">Todas</option>{cats.map((x) => <option key={x}>{x}</option>)}</select></Field>
+    <Field label="Método" id="bk-m"><select id="bk-m" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="pct">Subir o bajar %</option><option value="margin">Margen % sobre costo</option></select></Field>
+    <Field label="Valor %" id="bk-v"><input id="bk-v" type="number" step="0.1" inputMode="decimal" placeholder="10" value={f.v} onChange={(e) => setF({ ...f, v: e.target.value })} /></Field></div>
+    <p className="note">Ejemplo: margen 35% sobre costo en la lista Mayor para la categoría Herramientas. Queda en el registro de actividad.</p>
+    <button className="btn big" onClick={run} disabled={busy}>{busy ? 'Aplicando…' : 'Aplicar'}</button></Modal>
+}
+
+// ---------------- usuarios del comercio ----------------
+export function Usuarios() {
+  const { me } = useSession(); const c = me!.company!; const toast = useToast()
+  const { data, error, reload } = useLoad(async () => { const r = await sb.from('profiles').select('id,name,username,role,active,must_change_password').eq('company_id', c.id).order('name'); if (r.error) throw new Error(r.error.message); return r.data as any[] }, [])
+  const [nu, setNu] = useState(false); const [cred, setCred] = useState<any>(null); const [busy, setBusy] = useState(false)
+  if (!data) return <Loading error={error} />
+  const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); reload() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <>
+    <div className="tools"><button className="btn" onClick={() => setNu(true)}>+ Vendedor</button><span className="note">Los administradores los crea el proveedor del sistema.</span></div>
+    <div className="scroll"><table><thead><tr><th>Nombre</th><th>Rol</th><th>Usuario</th><th>Estado</th><th /></tr></thead><tbody>
+      {data.map((u) => <tr key={u.id}><td><b>{u.name}</b>{u.must_change_password && <><br /><span className="sub">Debe cambiar su contraseña</span></>}</td><td>{ROLES[u.role]}</td><td><code>{u.username}</code></td>
+        <td>{u.active ? <span className="badge ok">Activo</span> : <span className="badge red">Inactivo</span>}</td>
+        <td className="r">{u.role === 'empleado' && <><button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); setCred({ name: u.name, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
+          <button className="btn sm ghost" disabled={busy} onClick={() => act(() => rpc('set_user_active', { p_user: u.id, p_active: !u.active }), u.active ? 'Usuario desactivado: ya no puede entrar' : 'Usuario activado')}>{u.active ? 'Desactivar' : 'Activar'}</button></>}</td></tr>)}</tbody></table></div>
+    <div className="panel" style={{ marginTop: 16 }}><h3>Qué puede hacer cada rol</h3><div className="cols3"><div><b>Administrador</b><p className="note">Todo el comercio: reportes, compras, gastos, inventario, costos, precios, devoluciones, usuarios y configuración.</p></div>
+      <div><b>Vendedor</b><p className="note">Vender, ver sus propias ventas, su turno de caja, consultar existencias sin costos y registrar clientes. Descuentos hasta el tope.</p></div>
+      <div><b>Proveedor (super admin)</b><p className="note">Crea comercios y administradores, suspende cuentas y da soporte.</p></div></div></div>
+    {nu && <NewSeller onClose={() => setNu(false)} onDone={(cr) => { setNu(false); setCred(cr); reload() }} />}
+    {cred && <Credentials company={c.name} list={[cred]} onClose={() => setCred(null)} />}
+  </>
+}
+
+function NewSeller({ onClose, onDone }: { onClose: () => void; onDone: (c: any) => void }) {
+  const { me } = useSession(); const c = me!.company!; const toast = useToast(); const [n, setN] = useState(''); const [u, setU] = useState(''); const [busy, setBusy] = useState(false)
+  const base = c.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')[0] || 'tienda'
+  const save = async () => { setBusy(true); try { const r = await rpc('create_user', { p_company: c.id, p_name: n, p_username: u, p_role: 'empleado' }); onDone({ name: n, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message); setBusy(false) } }
+  return <Modal title="Nuevo vendedor" onClose={onClose}><div className="fgrid">
+    <Field label="Nombre" id="nu-n"><input id="nu-n" value={n} onChange={(e) => { setN(e.target.value); if (!u || u.startsWith(base + '.')) setU(base + '.' + (e.target.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(' ')[0] || '')) }} /></Field>
+    <Field label="Usuario" id="nu-u"><input id="nu-u" autoCapitalize="none" value={u} onChange={(e) => setU(e.target.value)} /></Field></div>
+    <p className="note">La contraseña se genera en el servidor y se muestra una sola vez. Al entrar por primera vez deberá cambiarla.</p>
+    <button className="btn big" onClick={save} disabled={busy}>Crear vendedor</button></Modal>
+}

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { rpc } from '../../lib/supabase'
+import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
-import { num, fdate, ftime } from '../../lib/format'
-import { Modal, useToast } from '../../ui/kit'
+import { num, fdate, ftime, usd } from '../../lib/format'
+import { Modal, useToast, useLoad, Loading } from '../../ui/kit'
+import { fetchAll } from '../../lib/data'
 
 /** Tasa del día: el administrador la cambia; el vendedor solo la consulta. */
 export function RateModal({ onClose }: { onClose: () => void }) {
@@ -21,16 +22,54 @@ export function RateModal({ onClose }: { onClose: () => void }) {
   </Modal>
 }
 
-/** Inicio del administrador (versión inicial: alertas básicas; los indicadores llegan con las ventas). */
-export function AdminInicio({ onRate }: { onRate: () => void }) {
+/** Inicio del administrador: alertas de lo que hay que atender, indicadores, 14 días y más vendidos. */
+async function loadInicio() {
+  const since = new Date(); since.setDate(since.getDate() - 30); since.setHours(0, 0, 0, 0); const wk = new Date(Date.now() - 7 * 864e5).toISOString()
+  const [sales, ncs, unv, shifts, prods, bal, custs, pend] = await Promise.all([
+    fetchAll(() => sb.from('sales').select('created_at,total,sale_items(name,qty,price)').gte('created_at', since.toISOString())),
+    fetchAll(() => sb.from('credit_notes').select('created_at,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
+    sb.from('payments').select('id,sales!inner(created_at)', { count: 'exact', head: true }).in('method', ['pm', 'zelle', 'pos']).eq('verified', false).gte('sales.created_at', wk),
+    sb.from('shifts').select('status,opened_at,closed_at,expected,counted').or(`status.eq.abierto,closed_at.gte.${wk}`),
+    sb.from('products').select('stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
+    sb.from('purchases').select('total').eq('status', 'pendiente'),
+  ])
+  return { sales, ncs, unv: unv.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
+}
+
+export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string) => void }) {
   const { me } = useSession(); const c = me!.company!
-  const rateOld = !c.rate_at || new Date(c.rate_at).toDateString() !== new Date().toDateString()
+  const { data, error } = useLoad(loadInicio, [c.rate_at])
+  if (!data) return <Loading error={error} />
+  const now = new Date(), dk = (t: string | Date) => new Date(t).toDateString()
+  const net = (f: (t: string) => boolean) => data.sales.filter((s: any) => f(s.created_at)).reduce((a: number, s: any) => a + +s.total, 0) - data.ncs.filter((n: any) => f(n.created_at)).reduce((a: number, n: any) => a + +n.total, 0)
+  const isMonth = (t: string) => new Date(t).getMonth() === now.getMonth() && new Date(t).getFullYear() === now.getFullYear()
+  const today = net((t) => dk(t) === dk(now)), month = net(isMonth), nToday = data.sales.filter((s: any) => dk(s.created_at) === dk(now)).length
+  const recv = [...data.bal.values()].reduce((a, b) => a + Math.max(0, b), 0), payable = data.pend.reduce((a, p) => a + +p.total, 0)
+  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); return { d, v: net((t) => dk(t) === dk(d)) } }); const mx = Math.max(1, ...days.map((x) => x.v))
+  const top: Record<string, number> = {}; data.sales.filter((s: any) => isMonth(s.created_at)).forEach((s: any) => s.sale_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) + Math.round(+i.qty * +i.price)))
+  data.ncs.filter((n: any) => isMonth(n.created_at)).forEach((n: any) => n.credit_note_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) - Math.round(+i.qty * +i.price)))
+  const tl = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5), tm = Math.max(1, tl[0]?.[1] || 1)
+  const A: [string, string, string, () => void][] = []
+  if (!c.rate_at || dk(c.rate_at) !== dk(now)) A.push(['tag', c.rate ? 'La tasa BCV no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
+  if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
+  const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= 0.01 || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
+  if (dif) A.push(['red', `${dif} turnos cerraron con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
+  const old = data.shifts.filter((s) => s.status === 'abierto' && Date.now() - new Date(s.opened_at).getTime() > 12 * 36e5).length
+  if (old) A.push(['red', `${old} turnos llevan más de 12 horas abiertos`, 'Ver turnos', () => go('caja')])
+  const act = data.prods.filter((p) => p.active), out = act.filter((p) => +p.stock <= 0).length, low = act.filter((p) => +p.stock > 0 && +p.stock <= +p.min_stock).length
+  if (out || low) A.push(['red', [out && `${out} agotados`, low && `${low} por agotarse`].filter(Boolean).join(' y '), 'Ver inventario', () => go('inventario')])
+  const over = data.custs.filter((k) => +k.credit_limit > 0 && (data.bal.get(k.id) || 0) > +k.credit_limit).length
+  if (over) A.push(['red', `${over} clientes pasaron su límite de crédito`, 'Ver clientes', () => go('clientes')])
+  if (data.pend.length) A.push(['tag', `${data.pend.length} compras pendientes de pago a proveedores`, 'Ver compras', () => go('compras')])
   return <>
-    {rateOld ? <div className="panel" style={{ marginBottom: 16 }}><h3>Para atender hoy</h3><div className="mh" style={{ gap: 10, flexWrap: 'wrap' }}><span><span className="badge tag">!</span> {c.rate ? 'La tasa BCV no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender'}</span><button className="btn sm ghost" onClick={onRate}>Actualizar tasa</button></div></div>
+    {A.length ? <div className="panel" style={{ marginBottom: 16 }}><h3>Para atender hoy</h3><div className="blist">{A.map((a, i) => <div key={i} className="mh" style={{ gap: 10, flexWrap: 'wrap' }}><span><span className={'badge ' + a[0]}>!</span> {a[1]}</span><button className="btn sm ghost" onClick={a[3]}>{a[2]}</button></div>)}</div></div>
       : <div className="pstat okk" style={{ marginBottom: 16 }}>Todo en orden: no hay pendientes que atender hoy.</div>}
-    <div className="kpis"><div className="kpi hi"><small>Comercio</small><span className="num" style={{ fontSize: 22 }}>{c.name}</span><em>{c.business_type} · RIF {c.rif}</em></div>
-      <div className="kpi"><small>Tasa del día</small><span className="num">Bs {num(c.rate)}</span><em>{c.rate_at ? 'actualizada ' + fdate(c.rate_at) : 'sin configurar'}</em></div>
-      <div className="kpi"><small>IVA</small><span className="num">{c.iva}%</span><em>{c.igtf ? 'cobra IGTF 3%' : 'sin IGTF'}</em></div></div>
+    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} ventas · Bs {num(today / 100 * c.rate)}</em></div>
+      <div className="kpi"><small>Vendido este mes</small><span className="num">{usd(month)}</span><em>neto de devoluciones</em></div>
+      <div className="kpi"><small>Cuentas por cobrar</small><span className="num">{usd(recv)}</span><em>ventas a crédito</em></div>
+      <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes</em></div></div>
+    <div className="cols"><div className="panel"><h3>Ventas de los últimos 14 días</h3><div className="bars">{days.map((x, i) => <div key={i} className={i === 13 ? 'today' : ''} style={{ height: Math.max(0, x.v) / mx * 100 + '%' }} title={`${fdate(x.d)}: ${usd(x.v)}`}><span>{i % 2 === 1 || i === 13 ? x.d.getDate() : ''}</span></div>)}</div><p className="note" style={{ marginTop: 28 }}>Hoy en amarillo. Pasa el cursor por una barra para ver el monto.</p></div>
+      <div className="panel"><h3>Más vendidos del mes</h3><div className="blist">{tl.map(([n, v]) => <div className="brow" key={n}><span>{n}</span><b className="r">{usd(v)}</b><i><b style={{ width: Math.max(0, v) / tm * 100 + '%' }} /></i></div>)}{!tl.length && <p className="empty">Sin ventas este mes.</p>}</div></div></div>
   </>
 }
 
