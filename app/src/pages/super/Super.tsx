@@ -3,8 +3,9 @@ import { sb, rpc } from '../../lib/supabase'
 import { usd, fdate, ftime, ROLES, PLANS } from '../../lib/format'
 import { Modal, Field, Credentials, useLoad, Loading, useToast, LogoPicker } from '../../ui/kit'
 import { uploadLogo } from '../../lib/logo'
+import { MENU_OPTS, ALL_MENUS, type Menus } from '../../lib/menus'
 
-type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null }
+type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus }
 type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean }
 type Cred = { company: string; list: { name: string; role: string; username: string; password: string }[] }
 
@@ -14,7 +15,7 @@ const stBadge = (s: string) => s === 'activo' ? <span className="badge ok">Activ
 
 async function loadAll() {
   const [c, p, s, n, l] = await Promise.all([
-    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path').order('created_at'),
+    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus').order('created_at'),
     sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password').order('name'),
     sb.from('sales').select('company_id,total').gte('created_at', monthStart()),
     sb.from('credit_notes').select('company_id,total').gte('created_at', monthStart()),
@@ -82,7 +83,7 @@ const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 
 function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred) => void }) {
   const [f, setF] = useState({ name: '', business_type: '', rif: '', phone: '', plan: 'prueba', prefix: '', admin_name: '', admin_username: '' })
-  const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [logo, setLogo] = useState<File | null>(null); const toast = useToast()
+  const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [logo, setLogo] = useState<File | null>(null); const toast = useToast(); const [menus, setMenus] = useState(ALL_MENUS)
   const set = (k: string, v: string) => setF((o) => {
     const n = { ...o, [k]: v }
     if (k === 'name') { if (!touched.u) n.admin_username = slug(v) + '.admin'; if (!touched.p) n.prefix = v.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() }
@@ -92,6 +93,8 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
     setErr(''); if (!f.name || !f.admin_name || !f.admin_username) return setErr('Completa el nombre del comercio, el administrador y su usuario.')
     setBusy(true)
     try { const r = await rpc('create_company', { p: f })
+      const full = menus.admin.length === ALL_MENUS.admin.length && menus.empleado.length === ALL_MENUS.empleado.length
+      if (!full) { try { await rpc('set_company_menus', { p_id: r.company_id, p: menus }) } catch (e: any) { toast('Comercio creado, pero el menú no se guardó: ' + e.message + '. Ajústalo desde Gestionar.') } }
       if (logo) { try { await uploadLogo(r.company_id, logo) } catch (e: any) { toast('Comercio creado, pero el logo no se pudo subir: ' + e.message + '. Súbelo desde Gestionar.') } }
       onDone({ company: f.name, list: [{ name: f.admin_name, role: 'Administrador', username: r.username, password: r.password }] }) }
     catch (e: any) { setErr(e.message) } finally { setBusy(false) }
@@ -111,6 +114,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
       <Field label="Nombre" id="nc-an"><input id="nc-an" value={f.admin_name} onChange={(e) => set('admin_name', e.target.value)} /></Field>
       <Field label="Usuario" id="nc-au"><input id="nc-au" autoCapitalize="none" value={f.admin_username} onChange={(e) => { setTouched((t) => ({ ...t, u: true })); set('admin_username', e.target.value) }} /></Field>
     </div>
+    <details className="menus-box"><summary>Menú habilitado <span className="sub">(por defecto todo)</span></summary><MenuEditor value={menus} onChange={setMenus} /></details>
     <p className="note">La contraseña se genera en el servidor y se muestra una sola vez para que la entregues.</p>
     {err && <p className="note" style={{ color: 'var(--red)' }} role="alert">{err}</p>}
     <button className="btn big" onClick={save} disabled={busy}>{busy ? 'Creando…' : 'Crear comercio y accesos'}</button>
@@ -133,6 +137,8 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <button className="btn" disabled={busy} onClick={() => act(() => rpc('update_company', { p_id: co.id, p: f }), 'Comercio actualizado')}>Guardar cambios</button>
       <button className={'btn ' + (co.status === 'activo' ? 'red' : '')} disabled={busy} onClick={() => act(() => rpc('set_company_status', { p_id: co.id, p_status: co.status === 'activo' ? 'suspendido' : 'activo' }), co.status === 'activo' ? 'Acceso suspendido: sus usuarios no podrán entrar' : 'Acceso reactivado')}>{co.status === 'activo' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
     </div>
+    <h3 style={{ margin: '4px 0 0' }}>Menú habilitado</h3>
+    <CompanyMenus co={co} onChange={onChange} />
     <h3 style={{ margin: '4px 0 0' }}>Logo</h3>
     <LogoPicker companyId={co.id} path={co.logo_path} onChange={() => onChange()} />
     <h3 style={{ margin: '4px 0 0' }}>Usuarios ({profiles.length})</h3>
@@ -144,6 +150,24 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <div className="tools" style={{ marginTop: 10 }}><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { const r = await rpc('create_user', { p_company: co.id, p_name: nu.name, p_username: nu.username, p_role: nu.role }); onCred({ company: co.name, list: [{ name: nu.name, role: ROLES[nu.role], username: r.username, password: r.password }] }); setNu(null); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }}>Crear usuario</button><button className="btn ghost" onClick={() => setNu(null)}>Cancelar</button></div></div>
       : <button className="btn ghost" onClick={() => setNu({ name: '', username: '', role: 'empleado' })}>+ Agregar usuario</button>}
   </Modal>
+}
+
+function MenuEditor({ value, onChange }: { value: { admin: string[]; empleado: string[] }; onChange: (v: { admin: string[]; empleado: string[] }) => void }) {
+  const tog = (role: 'admin' | 'empleado', id: string) => { const l = value[role]; onChange({ ...value, [role]: l.includes(id) ? l.filter((x) => x !== id) : [...l, id] }) }
+  return <div className="menus">{(['admin', 'empleado'] as const).map((role) => <fieldset key={role}><legend>{role === 'admin' ? 'Administrador' : 'Vendedor'} <span className="sub">({value[role].length} de {MENU_OPTS[role].length})</span></legend>
+    {MENU_OPTS[role].map(([id, label]) => <label key={id} className="chk"><input type="checkbox" checked={value[role].includes(id)} onChange={() => tog(role, id)} /> {label}</label>)}
+    <label className="chk sub"><input type="checkbox" checked disabled /> Mi cuenta (siempre)</label></fieldset>)}</div>
+}
+
+function CompanyMenus({ co, onChange }: { co: Co; onChange: () => void }) {
+  const toast = useToast(); const init = { admin: co.menus?.admin || ALL_MENUS.admin, empleado: co.menus?.empleado || ALL_MENUS.empleado }
+  const [v, setV] = useState(init); const [busy, setBusy] = useState(false)
+  const dirty = JSON.stringify([...v.admin].sort()) !== JSON.stringify([...init.admin].sort()) || JSON.stringify([...v.empleado].sort()) !== JSON.stringify([...init.empleado].sort())
+  const save = async () => { if (!v.admin.length || !v.empleado.length) return toast('Cada rol debe tener al menos una sección'); setBusy(true)
+    const full = v.admin.length === ALL_MENUS.admin.length && v.empleado.length === ALL_MENUS.empleado.length
+    try { await rpc('set_company_menus', { p_id: co.id, p: full ? null : v }); toast('Menú actualizado. Los usuarios lo verán al volver a entrar o recargar.'); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <><MenuEditor value={v} onChange={setV} />
+    <div className="tools" style={{ marginTop: 0 }}><button className="btn" disabled={busy || !dirty} onClick={save}>Guardar menú</button><button className="btn ghost" disabled={busy} onClick={() => setV({ admin: ALL_MENUS.admin, empleado: ALL_MENUS.empleado })}>Habilitar todo</button></div></>
 }
 
 function UserTable({ list, companies, showCo, onCred, onChange }: { list: Prof[]; companies: Co[]; showCo?: boolean; onCred: (c: Cred) => void; onChange: () => void }) {
