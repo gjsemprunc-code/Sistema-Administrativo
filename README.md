@@ -7,6 +7,7 @@ Desarrollado por Services Technology · ServTec GS.
 - `supabase/migrations/` — estructura de la base de datos (PostgreSQL en Supabase) con seguridad por comercio (RLS).
 - `supabase/tests/` — pruebas de seguridad de la base de datos.
 - `scripts/sql.py` — ejecuta archivos SQL en el proyecto mediante la API de administración de Supabase.
+- `app/` — aplicación web (React + TypeScript + Vite). `cd app && npm install && npm run dev`.
 - `demo/` — demo funcional en un solo archivo HTML (`demo/caja-clara.html`), su código fuente (`demo/src`) y las pruebas automáticas (`demo/pruebas`).
 
 ## Estado
@@ -15,7 +16,9 @@ Desarrollado por Services Technology · ServTec GS.
 - [x] Migración 003: turnos de caja y registro de ventas (precios, descuentos, IVA, IGTF, crédito y vuelto calculados en el servidor).
 - [x] Migración 004: devoluciones con autorización, abonos, compras, gastos, ajustes de inventario y conciliación.
 - [x] Pruebas: `supabase/tests/rls_test.sql` (seguridad por comercio) y `supabase/tests/funciones_test.sql` (cálculos y permisos).
-- [ ] Aplicación web instalable (PWA) con funcionamiento sin internet.
+- [x] Aplicación (React + TypeScript): inicio de sesión real, cambio obligatorio de contraseña, panel del super admin, tasa del día. Prueba de extremo a extremo: 16/16.
+- [ ] Aplicación: punto de venta, ventas, caja, inventario, clientes, reportes.
+- [ ] Funcionamiento sin internet (PWA) y publicación.
 - [ ] Integración con imprenta digital autorizada (SENIAT).
 
 ## Cómo probar la base de datos
