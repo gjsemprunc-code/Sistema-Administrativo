@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import headers from './security-headers.json'   // las mismas cabeceras que publica Vercel (vercel.json)
 
 export default defineConfig({
   plugins: [
@@ -30,4 +31,5 @@ export default defineConfig({
     }),
   ],
   server: { port: 5173 },
+  preview: { headers },
 })
