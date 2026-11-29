@@ -58,7 +58,6 @@ export const Logo = ({ size = 22 }: { size?: number }) =>
 /** Marca del proveedor al pie: Services Technology · ServTec GS. */
 export const Brand = ({ dark }: { dark?: boolean }) =>
   <a className={'brandfoot' + (dark ? ' dark' : '')} href="https://servtecgs.cl" target="_blank" rel="noopener noreferrer">
-    <img src="/servtec.png" alt="" width={56} height={56} />
     <span><small>Desarrollado por</small><b>Services Technology · ServTec GS</b></span>
   </a>
 

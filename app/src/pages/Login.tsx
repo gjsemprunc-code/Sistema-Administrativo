@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useSession } from '../lib/session'
-import { Brand, Logo } from '../ui/kit'
+import { Brand } from '../ui/kit'
 
 export default function Login() {
   const { login } = useSession()
@@ -12,7 +12,7 @@ export default function Login() {
   }
   return <div className="login">
     <div className="art">
-      <div className="logo" style={{ width: 56, height: 56, borderRadius: 14 }}><Logo size={32} /></div>
+      <img className="login-logo" src="/servtec.png" alt="Logo de Services Technology · ServTec GS" width={112} height={112} />
       <h1>Administrativo</h1>
       <p>Sistema administrativo para comercios en Venezuela: ventas, compras, inventario, caja y reportes, en dólares y bolívares.</p>
       <Brand />
