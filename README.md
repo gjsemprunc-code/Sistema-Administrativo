@@ -12,20 +12,33 @@ Desarrollado por Services Technology · ServTec GS.
 - `demo/` — demo funcional en un solo archivo HTML (`demo/caja-clara.html`), su código fuente (`demo/src`) y las pruebas automáticas (`demo/pruebas`).
 
 ## Estado
-- [x] Migración 001: estructura, roles y seguridad por comercio (21 comprobaciones de seguridad aprobadas).
-- [x] Migración 002: plataforma (comercios, usuarios, contraseñas, configuración, listas de precios).
-- [x] Migración 003: turnos de caja y registro de ventas (precios, descuentos, IVA, IGTF, crédito y vuelto calculados en el servidor).
-- [x] Migración 004: devoluciones con autorización, abonos, compras, gastos, ajustes de inventario y conciliación.
-- [x] Pruebas: `supabase/tests/rls_test.sql` (seguridad por comercio) y `supabase/tests/funciones_test.sql` (cálculos y permisos).
-- [x] Aplicación (React + TypeScript): inicio de sesión real, cambio obligatorio de contraseña, panel del super admin, tasa del día. Prueba de extremo a extremo: 16/16.
-- [x] Aplicación: punto de venta (escáner, cantidades, descuentos con tope, cliente por cédula, ventas en espera, pagos mixtos con IGTF, límite de crédito, comprobante en Bs, ticket 80 mm, WhatsApp). Prueba de extremo a extremo: 28/28.
-- [x] Aplicación: ventas (filtros por fecha, vendedor y método; devoluciones con autorización del administrador) y caja y turnos (conteo de billetes, retiros y gastos, cierre forzado, conciliación). Prueba de extremo a extremo: 23/23.
-- [x] Aplicación: inventario (productos, código de barras, ajustes, movimientos, importación desde Excel), compras y proveedores, clientes (abonos, límite de crédito, historial, WhatsApp). Prueba de extremo a extremo: 30/30.
-- [x] Aplicación: inicio con alertas e indicadores, gastos, configuración (IVA, IGTF, tope de descuento, mensaje al pie), listas de precios con ajuste masivo, usuarios del comercio y 12 reportes con descarga a Excel. Prueba de extremo a extremo: 39/39.
-- [ ] Logo del comercio en el comprobante (requiere almacenamiento de archivos).
-- [x] Funcionamiento sin internet (PWA): instalable, abre sin conexión, vende con comprobante provisional, sincroniza al volver internet sin duplicar, y separa las ventas rechazadas. Pruebas: 17/17 + 4/4.
-- [ ] Publicación (Vercel).
-- [ ] Integración con imprenta digital autorizada (SENIAT).
+Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 22 migraciones.
+
+**Base del sistema**
+- [x] 001–004: estructura, seguridad por comercio, plataforma, caja y ventas (todo el dinero se calcula en el servidor), devoluciones, abonos, compras, gastos, inventario y conciliación.
+- [x] 005–006: permisos del vendedor y saldos de clientes.
+- [x] Aplicación React + TypeScript: punto de venta, ventas, caja y turnos, inventario, compras, clientes, gastos, configuración, usuarios y 12 reportes.
+- [x] Funcionamiento sin internet (PWA) con sincronización sin duplicados; aviso de versión nueva.
+
+**Administración de la plataforma**
+- [x] 007: logo de cada comercio. 015: foto opcional de productos.
+- [x] 008: editar y eliminar usuarios (solo sin movimientos).
+- [x] 009–010: menú habilitado por comercio y por usuario.
+- [x] 011–013: bloqueo en el servidor de las 11 secciones según el menú.
+- [x] 016: endurecimiento y cabeceras de seguridad (CSP, anti-clickjacking).
+- [x] 017: verificación en dos pasos (obligatoria para el super admin).
+- [x] 018–019: modo venta rápida (sin abrir el comprobante).
+
+**Venezuela y Chile**
+- [x] 014: tasa BCV automática cada 30 minutos (solo Venezuela).
+- [x] 020: país del comercio. Chile: pesos sin decimales, IVA 19 % con precios con IVA incluido, sin IGTF, RUT, medios de pago y billetes chilenos.
+
+**Documentos fiscales (base, a la espera del proveedor)**
+- [x] 021: datos fiscales del comercio y del cliente, boleta o factura al cobrar, registro de documentos con estados y simulador del proveedor.
+- [x] 022: contingencia (reintentos con espera creciente, simulación de caída), timbre o QR en el documento, envío por correo y WhatsApp, reporte de documentos fiscales.
+- [ ] Conector real: imprenta digital autorizada (Venezuela) y proveedor de boleta electrónica del SII (Chile).
+
+**Pruebas**: `supabase/tests/` tiene 15 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales y contingencia). Informe de revisión: `docs/INFORME-REVISION-2026-11.md`.
 
 ## Pruebas de extremo a extremo de la aplicación
 `app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30), `admin-gestion` (39), `sin-conexion` (17) y `sin-conexion-rechazo` (4). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
