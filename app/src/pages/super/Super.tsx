@@ -7,7 +7,7 @@ import { MENU_OPTS, ALL_MENUS, type Menus } from '../../lib/menus'
 import UserMenus from '../../ui/UserMenus'
 import { COUNTRIES, type Country } from '../../lib/country'
 
-type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus; show_receipt: boolean; country: Country }
+type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus; show_receipt: boolean; country: Country; fiscal_provider: string | null }
 type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean; menus: string[] | null }
 type Cred = { company: string; list: { name: string; role: string; username: string; password: string }[] }
 
@@ -17,7 +17,7 @@ const stBadge = (s: string) => s === 'activo' ? <span className="badge ok">Activ
 
 async function loadAll() {
   const [c, p, s, n, l] = await Promise.all([
-    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus,show_receipt,country').order('created_at'),
+    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus,show_receipt,country,fiscal_provider').order('created_at'),
     sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password,menus').order('name'),
     sb.from('sales').select('company_id,total').gte('created_at', monthStart()),
     sb.from('credit_notes').select('company_id,total').gte('created_at', monthStart()),
@@ -127,7 +127,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
 }
 
 function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; profiles: Prof[]; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
-  const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false, country: (co.country || 'VE') as Country })
+  const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false, country: (co.country || 'VE') as Country, fiscal_provider: co.fiscal_provider || '' })
   const [nu, setNu] = useState<null | { name: string; username: string; role: string }>(null); const [busy, setBusy] = useState(false)
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <Modal title={co.name} onClose={onClose} wide>
@@ -138,6 +138,7 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <Field label={COUNTRIES[f.country].idShort} id="cv-r"><input id="cv-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
       <Field label="Plan" id="cv-p"><select id="cv-p" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}</option>)}</select></Field>
       <Field label="Tipo" id="cv-t"><input id="cv-t" value={f.business_type} onChange={(e) => setF({ ...f, business_type: e.target.value })} /></Field>
+      <Field label="Documentos fiscales" id="cv-fp"><select id="cv-fp" value={f.fiscal_provider} onChange={(e) => setF({ ...f, fiscal_provider: e.target.value })}><option value="">Desactivado (solo nota o comprobante)</option><option value="simulador">Simulador de pruebas (sin validez tributaria)</option></select></Field>
       <Field label="Después de cada venta" id="cv-sr"><select id="cv-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo</option></select></Field>
     </div>
     <div className="tools">

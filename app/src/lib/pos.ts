@@ -1,6 +1,6 @@
 // Cálculos del punto de venta. Son una vista previa: el servidor (register_sale) recalcula todo con las mismas reglas.
 export type Product = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; image_path?: string | null }
-export type Customer = { id: string; name: string; doc: string | null; phone: string | null; price_list: string; credit_limit: number }
+export type Customer = { id: string; name: string; doc: string | null; phone: string | null; price_list: string; credit_limit: number; address?: string | null; comuna?: string | null; city?: string | null; email?: string | null; giro?: string | null }
 export type Line = { product_id: string; qty: number; discount: number }
 export type Pay = { method: Method; amount_native: number; reference?: string; usd: number; base: number; igtf: number }
 export type Method = 'usd' | 'ves' | 'pm' | 'pos' | 'zelle' | 'credito'

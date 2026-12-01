@@ -5,11 +5,12 @@ import { usd, bs, fdate } from '../../lib/format'
 import { methods, M, curWord, type Method } from '../../lib/pos'
 import { cfg, docWarning } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
+import FiscalFields, { emptyFiscal, fiscalRow } from '../../ui/FiscalFields'
 
-type K = { id: string; name: string; doc: string | null; phone: string | null; price_list: string; credit_limit: number }
+type K = { id: string; name: string; doc: string | null; phone: string | null; price_list: string; credit_limit: number; address?: string | null; comuna?: string | null; city?: string | null; email?: string | null; giro?: string | null }
 
 async function load(admin: boolean) {
-  const k = await sb.from('customers').select('id,name,doc,phone,price_list,credit_limit').order('name')
+  const k = await sb.from('customers').select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').order('name')
   if (k.error) throw new Error(k.error.message)
   let bal = new Map<string, number>()
   if (admin) { const b = await rpc<{ customer_id: string; balance: number }[]>('customer_balances'); bal = new Map(b.map((x) => [x.customer_id, Number(x.balance)])) }
@@ -73,13 +74,13 @@ function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => v
 
 function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'; const toast = useToast()
-  const [f, setF] = useState({ name: k?.name || '', doc: k?.doc || '', phone: k?.phone || '', list: k?.price_list || 'detal', limit: k?.credit_limit ? (k.credit_limit / 100).toFixed(2) : '' }); const [busy, setBusy] = useState(false)
+  const [f, setF] = useState({ name: k?.name || '', doc: k?.doc || '', phone: k?.phone || '', list: k?.price_list || 'detal', limit: k?.credit_limit ? (k.credit_limit / 100).toFixed(2) : '' }); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal(k as any))
   const save = async () => {
     if (!f.name.trim()) return toast('Escribe el nombre')
     const d = f.doc.replace(/\W/g, '').toUpperCase(); const dup = d && all.find((x) => x.id !== k?.id && (x.doc || '').replace(/\W/g, '').toUpperCase() === d)
     if (dup) return toast('Ya existe un cliente con ese ' + cfg().idLabel + ': ' + dup.name)
     const lim = Math.round((parseFloat(f.limit) || 0) * 100); if (lim < 0) return toast('El límite no puede ser negativo')
-    const row: any = { name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null }; if (admin) { row.price_list = f.list; row.credit_limit = lim }
+    const row: any = { name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }; if (admin) { row.price_list = f.list; row.credit_limit = lim }
     setBusy(true); const r = k ? await sb.from('customers').update(row).eq('id', k.id) : await sb.from('customers').insert({ ...row, company_id: co.id })
     setBusy(false); if (r.error) return toast(/duplicate|unique/i.test(r.error.message) ? 'Ya existe un cliente con ese ' + cfg().idLabel : r.error.message)
     toast(k ? 'Cliente actualizado' : 'Cliente guardado'); onDone()
@@ -88,6 +89,7 @@ function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onC
     <Field label="Nombre o razón social" id="nk-n"><input id="nk-n" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
     <Field label={cfg().idLabel} id="nk-d"><input id="nk-d" maxLength={20} placeholder={cfg().idPlaceholder} value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })} />{docWarning(f.doc) && <span className="note" style={{ color: 'var(--red)' }}>{docWarning(f.doc)}</span>}</Field>
     <Field label="Teléfono" id="nk-p"><input id="nk-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+    <FiscalFields f={fx} set={setFx} prefix="nk" />
     {admin && <><Field label="Lista de precios" id="nk-l"><select id="nk-l" value={f.list} onChange={(e) => setF({ ...f, list: e.target.value })}>{co.price_lists.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></Field>
       <Field label="Límite de crédito ($, vacío = sin límite)" id="nk-lim"><input id="nk-lim" type="number" min={0} step="0.01" inputMode="decimal" value={f.limit} onChange={(e) => setF({ ...f, limit: e.target.value })} /></Field></>}</div>
     {!admin && <p className="note">La lista de precios y el límite de crédito los asigna el administrador.</p>}

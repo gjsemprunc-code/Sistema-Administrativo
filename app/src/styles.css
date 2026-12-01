@@ -246,3 +246,9 @@ label.btn{display:inline-grid;place-items:center}
  .auth-side{padding:22px 16px 32px;place-items:start center}
  .auth-card{padding:28px 22px;border-radius:20px}
 }
+.doc-pick{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fiscal-st{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;font-size:14px;border:1px solid var(--line);background:var(--zone)}
+.fiscal-st.aceptado{background:color-mix(in srgb,var(--ok) 12%,transparent);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.fiscal-st.rechazado{background:color-mix(in srgb,var(--red) 10%,transparent);border-color:color-mix(in srgb,var(--red) 35%,transparent);color:var(--red)}
+.fiscal-st .btn{margin-left:auto}
+.fiscal-sim{background:var(--tag);color:#14120a;font-weight:700;font-size:12px;padding:3px 8px;border-radius:6px;letter-spacing:.03em}

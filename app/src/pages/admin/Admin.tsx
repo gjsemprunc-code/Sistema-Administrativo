@@ -29,15 +29,16 @@ export function RateModal({ onClose }: { onClose: () => void }) {
 /** Inicio del administrador: alertas de lo que hay que atender, indicadores, 14 días y más vendidos. */
 async function loadInicio() {
   const since = new Date(); since.setDate(since.getDate() - 30); since.setHours(0, 0, 0, 0); const wk = new Date(Date.now() - 7 * 864e5).toISOString()
-  const [sales, ncs, unv, shifts, prods, bal, custs, pend] = await Promise.all([
+  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis] = await Promise.all([
     fetchAll(() => sb.from('sales').select('created_at,total,sale_items(name,qty,price)').gte('created_at', since.toISOString())),
     fetchAll(() => sb.from('credit_notes').select('created_at,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
     sb.from('payments').select('id,sales!inner(created_at)', { count: 'exact', head: true }).in('method', ['pm', 'zelle', 'pos']).eq('verified', false).gte('sales.created_at', wk),
     sb.from('shifts').select('status,opened_at,closed_at,expected,counted').or(`status.eq.abierto,closed_at.gte.${wk}`),
     sb.from('products').select('stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
     sb.from('purchases').select('total').eq('status', 'pendiente'),
+    sb.from('fiscal_documents').select('status,created_at').in('status', ['rechazado', 'pendiente']).limit(500),
   ])
-  return { sales, ncs, unv: unv.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
+  return { fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
 }
 
 export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string) => void }) {
@@ -55,6 +56,9 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   const tl = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5), tm = Math.max(1, tl[0]?.[1] || 1)
   const A: [string, string, string, () => void][] = []
   if (c.country !== 'CL' && c.rate_auto === false && (!c.rate_at || dk(c.rate_at) !== dk(now))) A.push(['tag', c.rate ? 'La tasa está puesta a mano y no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
+  const rej = data.fis.filter((x) => x.status === 'rechazado').length, pen = data.fis.filter((x) => x.status === 'pendiente' && Date.now() - new Date(x.created_at).getTime() > 10 * 60000).length
+  if (rej) A.push(['red', `${rej} documento${rej > 1 ? 's' : ''} fiscal${rej > 1 ? 'es' : ''} rechazado${rej > 1 ? 's' : ''}: revisa los datos y reintenta`, 'Ver ventas', () => go('ventas')])
+  if (pen) A.push(['tag', `${pen} documento${pen > 1 ? 's' : ''} fiscal${pen > 1 ? 'es' : ''} pendiente${pen > 1 ? 's' : ''} de emitir hace más de 10 minutos`, 'Ver ventas', () => go('ventas')])
   if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
   const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= 0.01 || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
   if (dif) A.push(['red', `${dif} turnos cerraron con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])

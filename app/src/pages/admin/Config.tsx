@@ -9,7 +9,7 @@ import { cfg, isCL } from '../../lib/country'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
-  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '', show_receipt: c.show_receipt !== false })
+  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '', show_receipt: c.show_receipt !== false, legal_name: c.legal_name || '', giro: c.giro || '', activity_code: c.activity_code || '', comuna: c.comuna || '', city: c.city || '' })
   const [busy, setBusy] = useState(false); const [list, setList] = useState(false); const [bulk, setBulk] = useState(false)
   const save = async () => {
     const iva = parseFloat(f.iva), md = parseFloat(f.max_discount)
@@ -24,6 +24,13 @@ export default function Config() {
       <Field label="Teléfono" id="cf-p"><input id="cf-p" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
       <Field label="Dirección" id="cf-a"><input id="cf-a" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
       <Field label="Prefijo de documentos" id="cf-x"><input id="cf-x" maxLength={4} value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value.toUpperCase() })} /></Field></div>
+      <h3 style={{ marginTop: 16 }}>Datos fiscales</h3><div className="fgrid">
+      <Field label="Razón social" id="cf-rs"><input id="cf-rs" maxLength={120} value={f.legal_name} onChange={(e) => setF({ ...f, legal_name: e.target.value })} /></Field>
+      {isCL() && <><Field label="Giro" id="cf-gi"><input id="cf-gi" maxLength={80} value={f.giro} onChange={(e) => setF({ ...f, giro: e.target.value })} /></Field>
+        <Field label="Código de actividad económica (SII)" id="cf-ac"><input id="cf-ac" maxLength={10} inputMode="numeric" value={f.activity_code} onChange={(e) => setF({ ...f, activity_code: e.target.value })} /></Field>
+        <Field label="Comuna" id="cf-co"><input id="cf-co" maxLength={60} value={f.comuna} onChange={(e) => setF({ ...f, comuna: e.target.value })} /></Field></>}
+      <Field label="Ciudad" id="cf-ci"><input id="cf-ci" maxLength={60} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field></div>
+      <p className="note" style={{ marginTop: 8 }}>Emisión de documentos fiscales: <b>{c.fiscal_provider === 'simulador' ? 'modo de prueba (simulador, sin validez tributaria)' : c.fiscal_provider ? c.fiscal_provider : 'desactivada'}</b>. La activa el proveedor del sistema.</p>
       <h3 style={{ marginTop: 16 }}>Impuestos y ventas</h3><div className="fgrid">
       <Field label="IVA general (%) · pon 0 si no cobras IVA" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
       {!isCL() && <><Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>

@@ -10,13 +10,14 @@ import OfflineReceipt from './OfflineReceipt'
 import { useToast, Loading, Modal, Field } from '../../ui/kit'
 import PayModal from './Pay'
 import Receipt from './Receipt'
+import FiscalFields, { emptyFiscal, fiscalRow } from '../../ui/FiscalFields'
 
 type Held = { id: string; payload: { lines: Line[]; customer: string | null; list: string; sd: number }; created_at: string }
 
 async function load(uid: string) {
   const [p, k, s, h] = await Promise.all([
     sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,image_path,active').eq('active', true).order('name'),
-    sb.from('customers').select('id,name,doc,phone,price_list,credit_limit').order('name'),
+    sb.from('customers').select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').order('name'),
     sb.from('shifts').select('id,opened_at').eq('user_id', uid).eq('status', 'abierto').maybeSingle(),
     sb.from('held_sales').select('id,payload,created_at').eq('user_id', uid).order('created_at'),
   ])
@@ -115,10 +116,12 @@ export default function Vender() {
       <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
     </aside>
     {paying && <PayModal total={c.total} customer={customer} balance={bal} offline={offline} onClose={() => setPaying(false)}
-      onPaid={async (payments, changeCur) => {
-        const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, items: lines, payments }
+      onPaid={async (payments, changeCur, docType) => {
+        const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, doc_type: docType, items: lines, payments }
         if (!offline) {
-          try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload(); if (co.show_receipt === false) toast('Venta ' + r.number + ' registrada', { label: 'Ver comprobante', onClick: () => setDoc(r.id) }); else { setDoc(r.id); toast('Venta ' + r.number + ' registrada') } return }
+          try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload()
+            if (r.fiscal_id) await rpc('fiscal_send', { p_doc: r.fiscal_id }).catch(() => {})   // emite el documento fiscal (si falla, queda pendiente y se reintenta solo)
+            if (co.show_receipt === false) toast('Venta ' + r.number + ' registrada', { label: 'Ver comprobante', onClick: () => setDoc(r.id) }); else { setDoc(r.id); toast('Venta ' + r.number + ' registrada') } return }
           catch (e) { if (!isNetErr(e)) { if (/tasa/i.test((e as Error).message)) { await refresh(); throw new Error('La tasa del día cambió y ya se actualizó. Revisa los montos y vuelve a cobrar.') } throw e } }
         }
         if (payments.some((x) => x.method === 'credito')) throw new Error('Las ventas a crédito requieren conexión a internet')
@@ -150,17 +153,18 @@ export function OpenShift({ onDone }: { onDone: () => void }) {
 
 function NewCustomer({ doc, onClose, onDone }: { doc: string; onClose: () => void; onDone: (k: Customer) => void }) {
   const { me } = useSession(); const looksDoc = /\d{5,}/.test(doc)
-  const [f, setF] = useState({ name: looksDoc ? '' : doc, doc: looksDoc ? doc : '', phone: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const [f, setF] = useState({ name: looksDoc ? '' : doc, doc: looksDoc ? doc : '', phone: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal())
   const save = async () => {
     if (!f.name.trim()) return setErr('Escribe el nombre'); setBusy(true)
-    const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null }).select('id,name,doc,phone,price_list,credit_limit').single()
+    const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }).select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').single()
     setBusy(false); if (error) return setErr(/duplicate|unique/i.test(error.message) ? 'Ya existe un cliente con ese ' + cfg().idLabel : error.message)
     onDone(data as Customer)
   }
   return <Modal title="Nuevo cliente" onClose={onClose}><div className="fgrid">
     <Field label="Nombre o razón social" id="nk-n"><input id="nk-n" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
     <Field label={cfg().idLabel} id="nk-d"><input id="nk-d" maxLength={20} placeholder={cfg().idPlaceholder} value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })} />{docWarning(f.doc) && <span className="note" style={{ color: 'var(--red)' }}>{docWarning(f.doc)}</span>}</Field>
-    <Field label="Teléfono" id="nk-p"><input id="nk-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field></div>
+    <Field label="Teléfono" id="nk-p"><input id="nk-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+    <FiscalFields f={fx} set={setFx} prefix="vk" /></div>
     {err && <p className="note" style={{ color: 'var(--red)' }} role="alert">{err}</p>}
     <button className="btn big" onClick={save} disabled={busy}>Guardar y usar en esta venta</button></Modal>
 }

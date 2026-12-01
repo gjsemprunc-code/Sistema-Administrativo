@@ -2,18 +2,21 @@ import { useState } from 'react'
 import { useSession } from '../../lib/session'
 import { usd, bs, num } from '../../lib/format'
 import { methods, M, needRef, curWord, FX, addPay, suggest, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
-import { isCL } from '../../lib/country'
+import { isCL, rutOk } from '../../lib/country'
 import { Modal, useToast } from '../../ui/kit'
+import { facturaFalta } from '../../ui/FiscalFields'
 
 export default function PayModal({ total, customer, balance, offline, onClose, onPaid }: {
   total: number; customer: Customer | null; balance: number; offline?: boolean; onClose: () => void
-  onPaid: (payments: { method: Method; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES') => Promise<void>
+  onPaid: (payments: { method: Method; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES', docType: 'nota' | 'boleta' | 'factura') => Promise<void>
 }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
   const [pays, setPays] = useState<Pay[]>([]); const [m, setM] = useState<Method>('usd'); const [vcur, setVcur] = useState<'USD' | 'VES'>('USD'); const [busy, setBusy] = useState(false)
   const paid = pays.reduce((a, p) => a + p.base, 0), rem = total - paid, igtf = pays.reduce((a, p) => a + p.igtf, 0)
   const [amt, setAmt] = useState(() => suggest(total, 'usd', co.rate, co.igtf)); const [ref, setRef] = useState('')
   const pickM = (k: Method) => { setM(k); setAmt(suggest(rem, k, co.rate, co.igtf)); setRef('') }
+  const fiscalOn = !!co.fiscal_provider
+  const [docType, setDocType] = useState<'nota' | 'boleta' | 'factura'>(!fiscalOn ? 'nota' : isCL() ? 'boleta' : 'factura')
   const fx = co.igtf && FX.includes(m)
   const add = () => {
     const v = parseFloat(amt); if (!(v > 0)) return toast('Escribe un monto')
@@ -30,12 +33,16 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
   }
   const confirm = async () => {
     setBusy(true)
-    try { await onPaid(pays.map((p) => ({ method: p.method, amount_native: p.amount_native, reference: p.reference })), vcur) }
+    if (docType === 'factura' && isCL() && facturaFalta(customer, rutOk)) { toast(facturaFalta(customer, rutOk)); setBusy(false); return }
+    try { await onPaid(pays.map((p) => ({ method: p.method, amount_native: p.amount_native, reference: p.reference })), vcur, docType) }
     catch (e: any) { toast(e.message); setBusy(false) }
   }
   return <Modal title="Cobrar" onClose={busy ? () => {} : onClose}>
     {isCL() ? <div className="kpi hi"><small>Total a pagar</small><span className="num">{usd(total)}</span><em>{Number(co.iva) > 0 ? 'IVA incluido' : 'Total'}</em></div>
       : <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>}
+    {fiscalOn && (isCL() ? <div className="doc-pick"><span className="sub">Documento</span><button className={'chip' + (docType === 'boleta' ? ' on' : '')} onClick={() => setDocType('boleta')}>Boleta</button><button className={'chip' + (docType === 'factura' ? ' on' : '')} onClick={() => setDocType('factura')}>Factura</button>
+        {docType === 'factura' && facturaFalta(customer, rutOk) && <span className="note" style={{ color: 'var(--red)' }}>{facturaFalta(customer, rutOk)}</span>}</div>
+      : <p className="note" style={{ margin: 0 }}>Se emitirá <b>factura</b>{customer ? ' a ' + customer.name : ' a consumidor final'}.</p>)}
     <div className="pms">{methods().map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
     {offline && <p className="pstat due">Sin conexión: la venta se guardará en el equipo y se enviará al volver internet. Las ventas a crédito no están disponibles.</p>}
