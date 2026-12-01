@@ -7,6 +7,7 @@ import { M, type Method } from '../../lib/pos'
 import { downloadCsv, audit } from '../../lib/data'
 import { useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
+import { isCL, cfg } from '../../lib/country'
 
 type Rep = { cols: string[]; money: number[]; sum: number[]; rows: (string | number)[][] }
 const day = (d: Date) => d.toISOString().slice(0, 10)
@@ -40,13 +41,13 @@ function build(k: string, d: any, now: any, rate: number): Rep {
       return { cols: ['Producto', 'Unidades netas', 'Vendido (sin IVA)', 'Costo', 'Ganancia'], money: [2, 3, 4], sum: [1, 2, 3, 4], rows: Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).map(([n, x]) => [n, x[0], x[1], x[2], x[1] - x[2]]) } }
     case 'metodo': { const g: Record<string, number[]> = {}
       S.forEach((s: any) => s.payments.forEach((p: any) => { const x = g[p.method] ||= [0, 0, 0]; x[0]++; x[1] += +p.amount_native; x[2] += +p.usd }))
-      const rows: (string | number)[][] = Object.entries(g).map(([m, x]) => [M[m as Method].n, x[0], M[m as Method].cur === 'USD' ? usd(Math.round(x[1] * 100)) : 'Bs ' + num(x[1]), x[2]])
+      const rows: (string | number)[][] = Object.entries(g).map(([m, x]) => [M[m as Method].n, x[0], M[m as Method].cur === 'USD' || isCL() ? usd(Math.round(x[1] * 100)) : 'Bs ' + num(x[1]), x[2]])
       const rf = N.reduce((a: number, n: any) => a + +n.total, 0); if (rf) rows.push(['Reintegros por devoluciones', N.length, '', -rf])
       return { cols: ['Método', 'Pagos', 'Monto en moneda original', 'Equivalente $'], money: [3], sum: [1, 3], rows } }
     case 'vendedor': { const g: Record<string, number[]> = {}; S.forEach((s: any) => { const x = g[s.user_id] ||= [0, 0]; x[0]++; x[1] += +s.total })
       return { cols: ['Vendedor', 'Ventas', 'Total', 'Ticket promedio'], money: [2, 3], sum: [1, 2], rows: Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).map(([u, x]) => [uname(u), x[0], x[1], Math.round(x[1] / x[0])]) } }
     case 'libro': { const docs = [...S.map((s: any) => ({ t: s.created_at, tipo: 'Venta', x: s, it: s.sale_items, sg: 1 })), ...N.map((n: any) => ({ t: n.created_at, tipo: 'Nota de crédito', x: n, it: n.credit_note_items, sg: -1 }))].sort((a, b) => a.t.localeCompare(b.t))
-      return { cols: ['Fecha', 'Tipo', 'Documento', 'Cliente', 'Cédula/RIF', 'Exento', 'Base imponible', 'IVA', 'IGTF', 'Total'], money: [5, 6, 7, 8, 9], sum: [5, 6, 7, 8, 9],
+      return { cols: ['Fecha', 'Tipo', 'Documento', 'Cliente', cfg().idShort, 'Exento', 'Base imponible', 'IVA', 'IGTF', 'Total'], money: [5, 6, 7, 8, 9], sum: [5, 6, 7, 8, 9],
         rows: docs.map(({ t, tipo, x, it, sg }) => { const c = cust(x.customer_id); const ex = it.filter((i: any) => !+i.tax_rate).reduce((a: number, i: any) => a + Math.round(+i.price * +i.qty), 0)
           return [fdate(t), tipo, x.number, c?.name || 'Cliente general', c?.doc || '—', sg * ex, sg * (+x.subtotal - ex), sg * +x.iva, sg * +(x.igtf || 0), sg * (+x.total + +(x.igtf || 0))] }) } }
     case 'utilidad': { const ventas = S.reduce((a: number, s: any) => a + +s.subtotal, 0) - N.reduce((a: number, n: any) => a + +n.subtotal, 0)
@@ -56,13 +57,15 @@ function build(k: string, d: any, now: any, rate: number): Rep {
         : [...Object.entries(by).map(([c, v]) => ['Gasto: ' + c, -v] as (string | number)[]), ['Total gastos', -tg], ['UTILIDAD NETA', ventas - costo - tg]])] } }
     case 'gastos': return { cols: ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Registró', 'Monto $'], money: [5], sum: [5], rows: d.expenses.map((e: any) => [fdate(e.created_at), e.kind === 'retiro' ? 'Retiro' : 'Gasto', e.category, e.description, uname(e.user_id), +e.usd]) }
     case 'compras': return { cols: ['Fecha', 'Número', 'Proveedor', 'Factura', 'Estado', 'Total'], money: [5], sum: [5], rows: d.purchases.map((p: any) => [fdate(p.created_at), p.number, d.suppliers.find((s: any) => s.id === p.supplier_id)?.name || '—', p.supplier_doc || '—', p.status === 'pagada' ? 'Pagada' : 'Pendiente', +p.total]) }
-    case 'turnos': return { cols: ['Cajero', 'Apertura', 'Cierre', 'Efectivo $ esperado', 'Contado $', 'Diferencia $', 'Efectivo Bs esperado', 'Contado Bs', 'Diferencia Bs', 'Cerrado por'], money: [3, 4, 5], sum: [5, 8],
+    case 'turnos': if (isCL()) return { cols: ['Cajero', 'Apertura', 'Cierre', 'Efectivo esperado', 'Contado', 'Diferencia', 'Cerrado por'], money: [3, 4, 5], sum: [5],
+      rows: d.shifts.map((s: any) => [uname(s.user_id), fdate(s.opened_at) + ' ' + ftime(s.opened_at), fdate(s.closed_at) + ' ' + ftime(s.closed_at), Math.round(+s.expected.usd * 100), Math.round(+s.counted.usd * 100), Math.round((+s.counted.usd - +s.expected.usd) * 100), uname(s.closed_by || s.user_id)]) }
+      return { cols: ['Cajero', 'Apertura', 'Cierre', 'Efectivo $ esperado', 'Contado $', 'Diferencia $', 'Efectivo Bs esperado', 'Contado Bs', 'Diferencia Bs', 'Cerrado por'], money: [3, 4, 5], sum: [5, 8],
       rows: d.shifts.map((s: any) => [uname(s.user_id), fdate(s.opened_at) + ' ' + ftime(s.opened_at), fdate(s.closed_at) + ' ' + ftime(s.closed_at), Math.round(+s.expected.usd * 100), Math.round(+s.counted.usd * 100), Math.round((+s.counted.usd - +s.expected.usd) * 100),
         'Bs ' + num(+s.expected.ves), 'Bs ' + num(+s.counted.ves), +(+s.counted.ves - +s.expected.ves).toFixed(2), uname(s.closed_by || s.user_id)]) }
     case 'descuentos': return { cols: ['Fecha', 'Documento', 'Vendedor', 'Cliente', 'Total sin descuento', 'Descuento'], money: [4, 5], sum: [4, 5], rows: S.filter((s: any) => +s.discount > 0).map((s: any) => [fdate(s.created_at), s.number, uname(s.user_id), cust(s.customer_id)?.name || 'Cliente general', +s.subtotal + +s.discount, +s.discount]) }
     case 'inventario': return { cols: ['Código', 'Producto', 'Categoría', 'Existencia', 'Costo', 'Valor a costo', 'Precio detal', 'Valor a venta'], money: [4, 5, 6, 7], sum: [3, 5, 7],
       rows: (now?.products || []).filter((p: any) => p.active).map((p: any) => [p.code, p.name, p.category, +p.stock, p.cost, Math.round(+p.stock * p.cost), p.prices.detal || 0, Math.round(+p.stock * (p.prices.detal || 0))]) }
-    case 'cobrar': return { cols: ['Cliente', 'Cédula/RIF', 'Teléfono', 'Saldo $', 'Saldo Bs'], money: [3], sum: [3], rows: (now?.customers || []).filter((c: any) => c.balance > 0).map((c: any) => [c.name, c.doc || '—', c.phone || '—', c.balance, 'Bs ' + num(c.balance / 100 * rate)]) }
+    case 'cobrar': return { cols: ['Cliente', cfg().idShort, 'Teléfono', 'Saldo $', ...(isCL() ? [] : ['Saldo Bs'])], money: [3], sum: [3], rows: (now?.customers || []).filter((c: any) => c.balance > 0).map((c: any) => [c.name, c.doc || '—', c.phone || '—', c.balance, ...(isCL() ? [] : ['Bs ' + num(c.balance / 100 * rate)])]) }
   }
   return { cols: [], money: [], sum: [], rows: [] }
 }

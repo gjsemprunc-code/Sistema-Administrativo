@@ -3,6 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, fdate } from '../../lib/format'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
+import { cfg } from '../../lib/country'
 
 async function load() {
   const [pu, su, pr, co] = await Promise.all([
@@ -86,7 +87,7 @@ function SupplierModal({ s, onClose, onDone }: { s: any; onClose: () => void; on
     setBusy(false); if (r.error) return toast(r.error.message); toast(s ? 'Proveedor actualizado' : 'Proveedor guardado'); onDone() }
   return <Modal title={s ? 'Editar proveedor' : 'Nuevo proveedor'} onClose={onClose}><div className="fgrid">
     <Field label="Nombre o razón social" id="ns-n"><input id="ns-n" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-    <Field label="RIF" id="ns-r"><input id="ns-r" maxLength={20} value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
+    <Field label={cfg().idShort} id="ns-r"><input id="ns-r" maxLength={20} value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
     <Field label="Teléfono" id="ns-p"><input id="ns-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field></div>
     <button className="btn big" onClick={save} disabled={busy}>Guardar proveedor</button></Modal>
 }

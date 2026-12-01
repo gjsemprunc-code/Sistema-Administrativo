@@ -5,13 +5,24 @@ export type Line = { product_id: string; qty: number; discount: number }
 export type Pay = { method: Method; amount_native: number; reference?: string; usd: number; base: number; igtf: number }
 export type Method = 'usd' | 'ves' | 'pm' | 'pos' | 'zelle' | 'credito'
 
-export const METHODS: { k: Method; n: string; cur: 'USD' | 'VES' }[] = [
-  { k: 'usd', n: 'Efectivo $', cur: 'USD' }, { k: 'ves', n: 'Efectivo Bs', cur: 'VES' }, { k: 'pm', n: 'Pago Móvil', cur: 'VES' },
-  { k: 'pos', n: 'Punto de venta', cur: 'VES' }, { k: 'zelle', n: 'Zelle', cur: 'USD' }, { k: 'credito', n: 'Crédito', cur: 'USD' },
+import { isCL } from './country'
+// Los códigos internos son los mismos en los dos países; cambia el nombre que se muestra (y en Chile no hay Bs ni Zelle).
+const mk = (k: Method, ve: string, cl: string, cur: 'USD' | 'VES') => ({ k, cur, get n() { return isCL() ? cl : ve } })
+export const ALL_METHODS = [
+  mk('usd', 'Efectivo $', 'Efectivo', 'USD'), mk('ves', 'Efectivo Bs', 'Efectivo Bs', 'VES'), mk('pm', 'Pago Móvil', 'Transferencia', 'VES'),
+  mk('pos', 'Punto de venta', 'Tarjeta (débito o crédito)', 'VES'), mk('zelle', 'Zelle', 'Zelle', 'USD'), mk('credito', 'Crédito', 'Crédito de la casa', 'USD'),
 ]
-export const M = Object.fromEntries(METHODS.map((m) => [m.k, m])) as Record<Method, (typeof METHODS)[number]>
+/** Medios de pago del país vigente. */
+export const methods = () => (isCL() ? ALL_METHODS.filter((m) => m.k !== 'ves' && m.k !== 'zelle') : ALL_METHODS)
+/** Compatibilidad: lista de Venezuela. Usa methods() para respetar el país. */
+export const METHODS = ALL_METHODS
+export const M = Object.fromEntries(ALL_METHODS.map((m) => [m.k, m])) as Record<Method, (typeof ALL_METHODS)[number]>
 export const FX: Method[] = ['usd', 'zelle']
 export const NEEDREF: Method[] = ['pm', 'zelle', 'pos']
+/** ¿Pide referencia? En Chile es opcional (transferencia) o no aplica (tarjeta). */
+export const needRef = (m: Method) => !isCL() && NEEDREF.includes(m)
+/** Palabra de la moneda del monto de un medio de pago. */
+export const curWord = (m: Method) => (isCL() ? 'pesos' : M[m].cur === 'USD' ? 'dólares' : 'bolívares')
 
 export const priceOf = (p: Product, list: string) => p.prices[list] ?? p.prices.detal ?? 0
 export const combDisc = (a: number, b: number) => 100 - (100 - (a || 0)) * (100 - (b || 0)) / 100
@@ -24,6 +35,7 @@ export function cartCalc(lines: Line[], prods: Map<string, Product>, list: strin
     const v = Math.round(lineNet(p, list, l.discount, sd) * l.qty)
     gross += Math.round(priceOf(p, list) * l.qty); sub += v; tax += Math.round(v * (p.taxable ? iva : 0) / 100)
   }
+  if (isCL()) tax = Math.round((sub + tax) / 100) * 100 - sub      // Chile: total en pesos enteros, como el servidor
   return { sub, iva: tax, total: sub + tax, gross, desc: gross - sub }
 }
 
@@ -41,6 +53,7 @@ export function addPay(pays: Pay[], total: number, method: Method, native: numbe
 export const suggest = (rem: number, method: Method, rate: number, igtfOn: boolean) => {
   if (rem <= 0) return ''
   const c = igtfOn && FX.includes(method) ? Math.round(rem * 1.03) : rem
+  if (isCL()) return String(Math.round(c / 100))
   return (M[method].cur === 'USD' ? c / 100 : c / 100 * rate).toFixed(2)
 }
-export const fmtNative = (n: number, m: Method) => M[m].cur === 'USD' ? '$' + n.toFixed(2) : 'Bs ' + n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const fmtNative = (n: number, m: Method) => isCL() ? '$' + Math.round(n).toLocaleString('es-CL') : M[m].cur === 'USD' ? '$' + n.toFixed(2) : 'Bs ' + n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

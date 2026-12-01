@@ -54,7 +54,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   data.ncs.filter((n: any) => isMonth(n.created_at)).forEach((n: any) => n.credit_note_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) - Math.round(+i.qty * +i.price)))
   const tl = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5), tm = Math.max(1, tl[0]?.[1] || 1)
   const A: [string, string, string, () => void][] = []
-  if (c.rate_auto === false && (!c.rate_at || dk(c.rate_at) !== dk(now))) A.push(['tag', c.rate ? 'La tasa está puesta a mano y no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
+  if (c.country !== 'CL' && c.rate_auto === false && (!c.rate_at || dk(c.rate_at) !== dk(now))) A.push(['tag', c.rate ? 'La tasa está puesta a mano y no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
   if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
   const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= 0.01 || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
   if (dif) A.push(['red', `${dif} turnos cerraron con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
@@ -68,7 +68,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   return <>
     {A.length ? <div className="panel" style={{ marginBottom: 16 }}><h3>Para atender hoy</h3><div className="blist">{A.map((a, i) => <div key={i} className="mh" style={{ gap: 10, flexWrap: 'wrap' }}><span><span className={'badge ' + a[0]}>!</span> {a[1]}</span><button className="btn sm ghost" onClick={a[3]}>{a[2]}</button></div>)}</div></div>
       : <div className="pstat okk" style={{ marginBottom: 16 }}>Todo en orden: no hay pendientes que atender hoy.</div>}
-    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} ventas · Bs {num(today / 100 * c.rate)}</em></div>
+    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} ventas{c.country !== 'CL' && <> · Bs {num(today / 100 * c.rate)}</>}</em></div>
       <div className="kpi"><small>Vendido este mes</small><span className="num">{usd(month)}</span><em>neto de devoluciones</em></div>
       <div className="kpi"><small>Cuentas por cobrar</small><span className="num">{usd(recv)}</span><em>ventas a crédito</em></div>
       {canSee(me, 'compras') && <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes</em></div>}</div>

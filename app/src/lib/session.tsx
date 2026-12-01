@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { sb, rpc, loginEmail } from './supabase'
 import { isNetErr, bindUser, onSyncNotice } from './offline'
+import { setCountry } from './country'
 
 export type Company = {
   id: string; name: string; rif: string; prefix: string; rate: number; rate_at: string | null; iva: number; igtf: boolean
   taxpayer: string; max_discount: number; receipt_footer: string | null; status: string; plan: string; price_lists: { key: string; name: string }[]
-  phone: string | null; address: string | null; business_type: string; rate_auto?: boolean; show_receipt?: boolean; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
+  phone: string | null; address: string | null; business_type: string; rate_auto?: boolean; show_receipt?: boolean; country?: 'VE' | 'CL'; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
 }
 export type Me = { id: string; name: string; username: string; role: 'super' | 'admin' | 'empleado'; must_change_password: boolean; menus?: string[] | null; company: Company | null }
 
@@ -36,13 +37,14 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
     const key = 'cc:me:' + data.session.user.id
     let w: Me | null = null
     try { w = await rpc<Me | null>('whoami') } catch (e) {
-      if (isNetErr(e)) { const c = localStorage.getItem(key); if (c) { const m = JSON.parse(c) as Me; setMe(m); bindUser(m.id); return } }
+      if (isNetErr(e)) { const c = localStorage.getItem(key); if (c) { const m = JSON.parse(c) as Me; setCountry(m.company?.country); setMe(m); bindUser(m.id); return } }
     }
     if (!w) { localStorage.removeItem(key); await sb.auth.signOut(); setMe(null); onNotice('Tu acceso está desactivado o el comercio está suspendido.'); return }
+    setCountry(w.company?.country)
     const js = JSON.stringify(w); localStorage.setItem(key, js); bindUser(w.id)
     if (js === last.current) return                       // sin cambios: no se vuelve a dibujar todo
     const prev = last.current ? (JSON.parse(last.current) as Me) : null; last.current = js; setMe(w)
-    if (prev?.company && w.company && Number(prev.company.rate) !== Number(w.company.rate)) onNotice('La tasa del día cambió a Bs ' + Number(w.company.rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+    if (prev?.company && w.company && w.company.country !== 'CL' && Number(prev.company.rate) !== Number(w.company.rate)) onNotice('La tasa del día cambió a Bs ' + Number(w.company.rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
   }, [onNotice, readAal])
 
   // la tasa y los permisos se vuelven a consultar cada 3 minutos y al volver a la aplicación

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useSession } from '../../lib/session'
 import { usd, bs, num } from '../../lib/format'
-import { METHODS, M, NEEDREF, FX, addPay, suggest, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
+import { methods, M, needRef, curWord, FX, addPay, suggest, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
+import { isCL } from '../../lib/country'
 import { Modal, useToast } from '../../ui/kit'
 
 export default function PayModal({ total, customer, balance, offline, onClose, onPaid }: {
@@ -16,7 +17,7 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
   const fx = co.igtf && FX.includes(m)
   const add = () => {
     const v = parseFloat(amt); if (!(v > 0)) return toast('Escribe un monto')
-    if ((m === 'pm' || m === 'zelle') && ref.trim().length < 4) return toast('Escribe la referencia del pago (mínimo 4 dígitos)')
+    if (!isCL() && (m === 'pm' || m === 'zelle') && ref.trim().length < 4) return toast('Escribe la referencia del pago (mínimo 4 dígitos)')
     if (m === 'credito') {
       if (offline) return toast('Las ventas a crédito requieren conexión a internet')
       if (!customer) return toast('Para vender a crédito selecciona un cliente')
@@ -33,21 +34,22 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
     catch (e: any) { toast(e.message); setBusy(false) }
   }
   return <Modal title="Cobrar" onClose={busy ? () => {} : onClose}>
-    <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>
-    <div className="pms">{METHODS.map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>
+    {isCL() ? <div className="kpi hi"><small>Total a pagar</small><span className="num">{usd(total)}</span><em>{Number(co.iva) > 0 ? 'IVA incluido' : 'Total'}</em></div>
+      : <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>}
+    <div className="pms">{methods().map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
     {offline && <p className="pstat due">Sin conexión: la venta se guardará en el equipo y se enviará al volver internet. Las ventas a crédito no están disponibles.</p>}
     {fx && <p className="note">Pago en divisas: se suma el IGTF de 3% sobre lo que se aplica a la cuenta (no sobre el vuelto).</p>}
     <div className="fgrid" style={{ alignItems: 'end' }}>
-      <div className="field"><label htmlFor="pamt">Monto en {M[m].cur === 'USD' ? 'dólares' : 'bolívares'}{fx ? ' (incluye IGTF)' : ''}</label><input id="pamt" type="number" step="0.01" min={0} inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} /></div>
-      {NEEDREF.includes(m) && <div className="field"><label htmlFor="pref">Referencia {m === 'pos' ? '(lote o aprobación)' : '(últimos 6 dígitos)'}</label><input id="pref" inputMode="numeric" maxLength={12} value={ref} onChange={(e) => setRef(e.target.value)} /></div>}
+      <div className="field"><label htmlFor="pamt">Monto en {curWord(m)}{fx ? ' (incluye IGTF)' : ''}</label><input id="pamt" type="number" step={isCL() ? 1 : 0.01} min={0} inputMode={isCL() ? 'numeric' : 'decimal'} value={amt} onChange={(e) => setAmt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} /></div>
+      {(needRef(m) || (isCL() && m === 'pm')) && <div className="field"><label htmlFor="pref">Referencia {isCL() ? '(opcional)' : m === 'pos' ? '(lote o aprobación)' : '(últimos 6 dígitos)'}</label><input id="pref" inputMode="numeric" maxLength={12} value={ref} onChange={(e) => setRef(e.target.value)} /></div>}
       <button className="btn" onClick={add} disabled={m === 'credito' && !customer}>Agregar pago</button>
     </div>
     <table><tbody>{pays.map((p, i) => <tr key={i}><td>{M[p.method].n}{p.reference && <><br /><span className="sub">Ref. {p.reference}</span></>}{p.igtf > 0 && <><br /><span className="sub">incluye IGTF {usd(p.igtf)}</span></>}</td>
       <td className="r"><b>{fmtNative(p.amount_native, p.method)}</b></td><td className="r"><button className="x" style={{ width: 30, height: 30, fontSize: 16 }} aria-label="Quitar pago" onClick={() => setPays(pays.filter((_, j) => j !== i))}>×</button></td></tr>)}
       {!pays.length && <tr><td className="empty">Puedes combinar varios métodos de pago.</td></tr>}</tbody></table>
-    <div className={'pstat ' + (rem > 0 ? 'due' : 'okk')}>{rem > 0 ? <>Falta <b>{bs(rem, co.rate)}</b> · {usd(rem)}</> : rem < 0 ? <>Vuelto <b>{vcur === 'USD' ? usd(-rem) : bs(-rem, co.rate)}</b>
-      <button className={'chip' + (vcur === 'USD' ? ' on' : '')} onClick={() => setVcur('USD')}>En $</button><button className={'chip' + (vcur === 'VES' ? ' on' : '')} onClick={() => setVcur('VES')}>En Bs</button></> : 'Pago completo'}</div>
+    <div className={'pstat ' + (rem > 0 ? 'due' : 'okk')}>{rem > 0 ? (isCL() ? <>Falta <b>{usd(rem)}</b></> : <>Falta <b>{bs(rem, co.rate)}</b> · {usd(rem)}</>) : rem < 0 ? (isCL() ? <>Vuelto <b>{usd(-rem)}</b></> : <>Vuelto <b>{vcur === 'USD' ? usd(-rem) : bs(-rem, co.rate)}</b>
+      <button className={'chip' + (vcur === 'USD' ? ' on' : '')} onClick={() => setVcur('USD')}>En $</button><button className={'chip' + (vcur === 'VES' ? ' on' : '')} onClick={() => setVcur('VES')}>En Bs</button></>) : 'Pago completo'}</div>
     <button className="btn big" disabled={rem > 0 || busy} onClick={confirm}>{busy ? 'Registrando…' : 'Registrar venta'}</button>
   </Modal>
 }

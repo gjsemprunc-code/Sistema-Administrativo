@@ -2,13 +2,16 @@ import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
-import { METHODS, M, fmtNative, type Method } from '../../lib/pos'
+import { methods, M, fmtNative, type Method } from '../../lib/pos'
+import { isCL, CASH_DEN } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { OpenShift } from './Vender'
 
-const DEN = { usd: [100, 50, 20, 10, 5, 1], ves: [500, 200, 100, 50, 20, 10, 5] }
+// billetes y monedas a contar: Venezuela $ y Bs; Chile solo pesos
+const DEN = new Proxy({} as Record<'usd' | 'ves', number[]>, { get: (_t, k) => (k === 'usd' ? (isCL() ? CASH_DEN.CL : CASH_DEN.VE_usd) : isCL() ? [] : CASH_DEN.VE_ves) })
+const denLabel = (c: 'usd' | 'ves', d: number) => (c === 'ves' ? 'Bs ' + d : isCL() ? '$' + d.toLocaleString('es-CL') : '$' + d)
 const CATS = ['Transporte o flete', 'Compras menores', 'Servicios (luz, agua, internet)', 'Mantenimiento', 'Alquiler', 'Nómina', 'Impuestos', 'Otros']
-const CASH_METHODS: Method[] = ['usd', 'ves', 'pm', 'pos', 'zelle']
+const cashMethods = () => (['usd', 'ves', 'pm', 'pos', 'zelle'] as Method[]).filter((k) => methods().some((m) => m.k === k))
 
 async function load(uid: string, admin: boolean) {
   const mine = await sb.from('shifts').select('*').eq('user_id', uid).eq('status', 'abierto').maybeSingle()
@@ -50,18 +53,18 @@ export default function Caja() {
   return <>
     {!data.shift ? <OpenShift onDone={reload} /> : <>
       <div className="kpis"><div className="kpi hi"><small>Turno abierto desde</small><span className="num">{ftime(data.shift.opened_at)}</span><em>{fdate(data.shift.opened_at)} · {me!.name}</em></div>
-        <div className="kpi"><small>Efectivo $ esperado</small><span className="num">{usd(Math.round(Number(e!.usd) * 100))}</span><em>incluye fondo {usd(Math.round(Number(data.shift.fund_usd) * 100))}</em></div>
-        <div className="kpi"><small>Efectivo Bs esperado</small><span className="num">Bs {num(Number(e!.ves))}</span><em>incluye fondo Bs {num(Number(data.shift.fund_ves))}</em></div></div>
+        <div className="kpi"><small>{isCL() ? 'Efectivo esperado' : 'Efectivo $ esperado'}</small><span className="num">{usd(Math.round(Number(e!.usd) * 100))}</span><em>incluye fondo {usd(Math.round(Number(data.shift.fund_usd) * 100))}</em></div>
+        {!isCL() && <div className="kpi"><small>Efectivo Bs esperado</small><span className="num">Bs {num(Number(e!.ves))}</span><em>incluye fondo Bs {num(Number(data.shift.fund_ves))}</em></div>}</div>
       <div className="cols">
-        <div className="panel"><h3>Cuenta los billetes</h3><div className="fgrid">{(['usd', 'ves'] as const).map((c) => <div key={c}><p className="fl" style={{ margin: '0 0 6px' }}>{c === 'usd' ? 'Dólares' : 'Bolívares'}</p>
-          {DEN[c].map((d) => <div key={d} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}><span style={{ width: 64 }} className="r">{c === 'usd' ? '$' + d : 'Bs ' + d}</span><span>×</span>
-            <input className="inp" style={{ width: 80 }} type="number" min={0} step={1} inputMode="numeric" aria-label={`Billetes de ${c === 'usd' ? '$' : 'Bs '}${d}`} value={den[c + d] || ''} onChange={(ev) => setDen({ ...den, [c + d]: Math.max(0, parseInt(ev.target.value) || 0) })} /></div>)}
+        <div className="panel"><h3>Cuenta los billetes</h3><div className="fgrid">{(isCL() ? ['usd'] as const : ['usd', 'ves'] as const).map((c) => <div key={c}><p className="fl" style={{ margin: '0 0 6px' }}>{isCL() ? 'Billetes y monedas' : c === 'usd' ? 'Dólares' : 'Bolívares'}</p>
+          {DEN[c].map((d) => <div key={d} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}><span style={{ width: isCL() ? 84 : 64 }} className="r">{denLabel(c, d)}</span><span>×</span>
+            <input className="inp" style={{ width: 80 }} type="number" min={0} step={1} inputMode="numeric" aria-label={`Billetes de ${denLabel(c, d)}`} value={den[c + d] || ''} onChange={(ev) => setDen({ ...den, [c + d]: Math.max(0, parseInt(ev.target.value) || 0) })} /></div>)}
           <p style={{ margin: '6px 0 0' }}>Total: <b>{c === 'usd' ? usd(cash('usd') * 100) : 'Bs ' + num(cash('ves'))}</b></p></div>)}</div></div>
         <div className="panel"><h3>Cierre del turno</h3><div className="scroll"><table><thead><tr><th>Método</th><th className="r">Debería haber</th><th className="r">Contado</th><th className="r">Diferencia</th></tr></thead><tbody>
-          {CASH_METHODS.map((k) => <tr key={k}><td>{M[k].n}{Number(e![k]) < 0 && <><br /><span className="sub">incluye reintegros enviados al cliente</span></>}</td><td className="r">{fmtNative(Number(e![k]), k)}</td>
+          {cashMethods().map((k) => <tr key={k}><td>{M[k].n}{Number(e![k]) < 0 && <><br /><span className="sub">incluye reintegros enviados al cliente</span></>}</td><td className="r">{fmtNative(Number(e![k]), k)}</td>
             <td className="r">{k === 'usd' || k === 'ves' ? <span>{counting ? fmtNative(counted[k], k) : <span className="sub">cuenta billetes</span>}</span>
               : <input className="inp" style={{ width: 88, textAlign: 'right' }} type="number" step="0.01" inputMode="decimal" aria-label={'Contado ' + M[k].n} value={other[k] ?? Number(e![k]).toFixed(2)} onChange={(ev) => setOther({ ...other, [k]: ev.target.value })} />}</td><td className="r">{diff(k)}</td></tr>)}</tbody></table></div>
-          <p className="note" style={{ marginTop: 8 }}>Pago Móvil, Zelle y punto se cuadran con el banco en la conciliación.</p>
+          <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'Las transferencias y los pagos con tarjeta se cuadran con el banco en la conciliación.' : 'Pago Móvil, Zelle y punto se cuadran con el banco en la conciliación.'}</p>
           <button className="btn big" style={{ marginTop: 10 }} onClick={close} disabled={busy}>Cerrar turno</button></div>
       </div>
       <div className="panel" style={{ marginTop: 16 }}><div className="mh"><h3 style={{ margin: 0 }}>Retiros y gastos del turno</h3><button className="btn sm" onClick={() => setOut(true)}>+ Retiro o gasto</button></div>
@@ -96,7 +99,7 @@ function OutModal({ onClose, onDone }: { onClose: () => void; onDone: () => void
   return <Modal title="Retiro o gasto del turno" onClose={onClose}><div className="fgrid">
     <Field label="Tipo" id="ex-k"><select id="ex-k" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="gasto">Gasto del negocio</option><option value="retiro">Retiro de efectivo (dueño o depósito)</option></select></Field>
     <Field label="Categoría" id="ex-c"><select id="ex-c" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
-    <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{METHODS.filter((m) => m.k !== 'credito').map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></Field>
+    <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{methods().filter((m) => m.k !== 'credito').map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></Field>
     <Field label="Monto (moneda del método)" id="ex-a"><input id="ex-a" type="number" min={0} step="0.01" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
     <Field label="Descripción" id="ex-d" full><input id="ex-d" maxLength={80} placeholder="Ej.: flete de mercancía" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
     <button className="btn big" onClick={save} disabled={busy}>Guardar</button></Modal>
@@ -107,8 +110,8 @@ function ForceClose({ shift, name, onClose, onDone }: { shift: any; name: string
   const [u, setU] = useState<string | null>(null); const [v, setV] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   if (!e) return <Modal title={'Cerrar turno de ' + name} onClose={onClose}><Loading error={error} /></Modal>
   const save = async () => { setBusy(true); try { await rpc('force_close_shift', { p_shift: shift.id, p_counted: { usd: parseFloat(u ?? String(e.usd)) || 0, ves: parseFloat(v ?? String(e.ves)) || 0 } }); toast('Turno cerrado'); onDone() } catch (x: any) { toast(x.message) } finally { setBusy(false) } }
-  return <Modal title={'Cerrar turno de ' + name} onClose={onClose}><p className="note">Cuenta el efectivo que dejó el cajero. Pago Móvil, punto y Zelle se toman como esperados.</p>
-    <table><tbody><tr><td>Efectivo $ esperado</td><td className="r">{fmtNative(Number(e.usd), 'usd')}</td><td className="r"><input className="inp" style={{ width: 110, textAlign: 'right' }} type="number" min={0} step="0.01" aria-label="Efectivo $ contado" value={u ?? Number(e.usd).toFixed(2)} onChange={(x) => setU(x.target.value)} /></td></tr>
-      <tr><td>Efectivo Bs esperado</td><td className="r">{fmtNative(Number(e.ves), 'ves')}</td><td className="r"><input className="inp" style={{ width: 110, textAlign: 'right' }} type="number" min={0} step="0.01" aria-label="Efectivo Bs contado" value={v ?? Number(e.ves).toFixed(2)} onChange={(x) => setV(x.target.value)} /></td></tr></tbody></table>
+  return <Modal title={'Cerrar turno de ' + name} onClose={onClose}><p className="note">Cuenta el efectivo que dejó el cajero. {isCL() ? 'Las transferencias y la tarjeta se toman como esperadas.' : 'Pago Móvil, punto y Zelle se toman como esperados.'}</p>
+    <table><tbody><tr><td>{isCL() ? 'Efectivo esperado' : 'Efectivo $ esperado'}</td><td className="r">{fmtNative(Number(e.usd), 'usd')}</td><td className="r"><input className="inp" style={{ width: 110, textAlign: 'right' }} type="number" min={0} step="0.01" aria-label="Efectivo $ contado" value={u ?? Number(e.usd).toFixed(2)} onChange={(x) => setU(x.target.value)} /></td></tr>
+      {!isCL() && <tr><td>Efectivo Bs esperado</td><td className="r">{fmtNative(Number(e.ves), 'ves')}</td><td className="r"><input className="inp" style={{ width: 110, textAlign: 'right' }} type="number" min={0} step="0.01" aria-label="Efectivo Bs contado" value={v ?? Number(e.ves).toFixed(2)} onChange={(x) => setV(x.target.value)} /></td></tr>}</tbody></table>
     <button className="btn big" onClick={save} disabled={busy}>Cerrar turno</button></Modal>
 }

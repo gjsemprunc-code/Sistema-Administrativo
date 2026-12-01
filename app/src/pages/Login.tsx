@@ -17,10 +17,10 @@ export default function Login() {
       <div className="auth-hero">
         <img className="auth-logo" src="/servtec.png" alt="Logo de Services Technology · ServTec GS" width={120} height={120} />
         <h1>Administrativo</h1>
-        <p className="auth-tag">Vende, cobra y controla tu comercio en Venezuela, en dólares y bolívares.</p>
+        <p className="auth-tag">Vende, cobra y controla tu comercio.</p>
         <ul className="auth-feats">
           <li><span className="auth-ic">{IC.wifi}</span><div><b>Vende con o sin internet</b><small>Si se cae la conexión, sigues vendiendo.</small></div></li>
-          <li><span className="auth-ic">{IC.rate}</span><div><b>Tasa BCV automática</b><small>Se actualiza sola durante el día.</small></div></li>
+          <li><span className="auth-ic">{IC.rate}</span><div><b>Caja e inventario al día</b><small>Turnos, existencias y reportes en tiempo real.</small></div></li>
           <li><span className="auth-ic">{IC.shield}</span><div><b>Seguro y controlado</b><small>Cada persona ve solo lo que le corresponde.</small></div></li>
         </ul>
       </div>

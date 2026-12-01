@@ -3,6 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, ftime } from '../../lib/format'
 import { productImgUrl } from '../../lib/logo'
+import { isCL, cfg, grossOf, docWarning } from '../../lib/country'
 import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, type Pay } from '../../lib/pos'
 import { isNetErr, saveCache, loadCache, enqueue, useSync, type Pending } from '../../lib/offline'
 import OfflineReceipt from './OfflineReceipt'
@@ -86,18 +87,18 @@ export default function Vender() {
       <div className="chips" style={{ marginBottom: 12 }}>{['todos', ...cats].map((x) => <button key={x} className={'chip' + (cat === x ? ' on' : '')} onClick={() => setCat(x)}>{x === 'todos' ? 'Todos' : x}</button>)}</div>
       <div className="grid">{shown.map((p) => { const left = Number(p.stock) - inCart(p.id), pr = priceOf(p, list)
         return <button key={p.id} className={'tile' + (Number(p.stock) <= Number(p.min_stock) ? ' low' : '')} disabled={left <= 0} onClick={() => add(p)}>
-          {p.image_path && <img className="thumb" src={productImgUrl(p.image_path)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}<span className="n">{p.name}</span><span className="p">{usd(pr)}</span><span className="s">{bs(pr, co.rate)}{p.taxable && Number(co.iva) > 0 ? ' + IVA' : ''}</span><span className="s">{left <= 0 ? 'Agotado' : `${left} disp. · ${p.code}`}</span></button> })}
+          {p.image_path && <img className="thumb" src={productImgUrl(p.image_path)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}<span className="n">{p.name}</span><span className="p">{usd(grossOf(pr, p.taxable, Number(co.iva)))}</span><span className="s">{isCL() ? (p.taxable && Number(co.iva) > 0 ? 'IVA incluido' : 'Exento') : <>{bs(pr, co.rate)}{p.taxable && Number(co.iva) > 0 ? ' + IVA' : ''}</>}</span><span className="s">{left <= 0 ? 'Agotado' : `${left} disp. · ${p.code}`}</span></button> })}
         {!shown.length && <p className="empty">{data.products.length ? 'No hay productos que coincidan.' : 'Aún no hay productos. El administrador los agrega en Inventario.'}</p>}</div>
     </div>
     <aside className="cart" aria-label="Venta actual">
       <div className="mh"><h3 style={{ margin: 0 }}>Venta actual</h3><span>{n > 0 && <><button className="link" onClick={hold}>En espera</button> · <button className="link" onClick={clear}>Vaciar</button></>}</span></div>
       {data.held.length > 0 && <div className="chips" style={{ flexWrap: 'wrap' }}>{data.held.map((h) => <button key={h.id} className="chip" onClick={() => resume(h)}>En espera: {data.customers.find((k) => k.id === h.payload.customer)?.name || 'venta'} · {ftime(h.created_at)}</button>)}</div>}
       {customer ? <div className="cred" style={{ padding: '10px 12px' }}><div className="mh"><b>{customer.name}</b><button className="x" style={{ width: 28, height: 28, fontSize: 15 }} onClick={() => { setCust(null); setList('detal') }} aria-label="Quitar cliente">×</button></div>
-        <span className="sub">{customer.doc || 'Sin cédula'} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
+        <span className="sub">{customer.doc || 'Sin ' + cfg().idShort} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
         {(bal > 0 || customer.credit_limit > 0) && <><br /><span className="sub">Debe {usd(Math.max(0, bal))}{customer.credit_limit > 0 && ` · límite ${usd(customer.credit_limit)} · disponible ${usd(Math.max(0, customer.credit_limit - bal))}`}</span></>}</div>
         : <div className="field"><label htmlFor="pcq" style={{ display: 'flex', justifyContent: 'space-between' }}>Cliente <button type="button" className="link" style={{ padding: 0, fontSize: 12.5 }} onClick={() => offline ? needNet('Crear clientes') : setNewCust('')}>+ Nuevo cliente</button></label>
-          <input id="pcq" placeholder="Cédula, RIF o nombre (opcional)" autoComplete="off" value={cq} onChange={(e) => setCq(e.target.value)} />
-          {cq.trim() && <div className="blist" style={{ marginTop: 6 }}>{cmatch.map((k) => <button key={k.id} className="btn ghost sm" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => pick(k)}>{k.name} · {k.doc || 'sin cédula'}</button>)}
+          <input id="pcq" placeholder={cfg().idLabel + ' o nombre (opcional)'} autoComplete="off" value={cq} onChange={(e) => setCq(e.target.value)} />
+          {cq.trim() && <div className="blist" style={{ marginTop: 6 }}>{cmatch.map((k) => <button key={k.id} className="btn ghost sm" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => pick(k)}>{k.name} · {k.doc || 'sin ' + cfg().idShort}</button>)}
             {!cmatch.length && cq.trim().length >= 3 && <button className="btn ghost sm" onClick={() => offline ? needNet('Crear clientes') : setNewCust(cq.trim())}>Crear cliente «{cq.trim()}»</button>}</div>}</div>}
       <div className="field"><label htmlFor="plist">Lista de precios</label><select id="plist" value={list} disabled={!admin} title={admin ? '' : 'La lista la define el cliente; solo el administrador puede cambiarla'} onChange={(e) => setList(e.target.value)}>{co.price_lists.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></div>
       <ul>{lines.map((l) => { const p = prods.get(l.product_id)!; const lp = priceOf(p, list), net = lineNet(p, list, l.discount, sd)
@@ -105,12 +106,12 @@ export default function Vender() {
           <span className="qty"><button onClick={() => dec(p.id)} aria-label="Menos">−</button>
             <input className="inp" style={{ width: 58, minHeight: 34, textAlign: 'center', padding: '0 4px' }} type="number" min={1} max={Number(p.stock)} inputMode="numeric" aria-label={'Cantidad de ' + p.name} defaultValue={l.qty} key={l.qty} onBlur={(e) => setQty(p.id, parseInt(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
             <button onClick={() => add(p)} aria-label="Más">+</button></span>
-          <span className="sub">{net < lp && <s>{usd(lp)}</s>} {usd(net)} × {l.qty} = <b>{usd(net * l.qty)}</b>{Number(co.iva) > 0 ? (p.taxable ? ` · IVA ${co.iva}%` : ' · exento') : ''} · <label>desc. <input className="inp" style={{ width: 52, minHeight: 28, fontSize: 13, padding: '0 4px', textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} aria-label={'Descuento % de ' + p.name}
+          <span className="sub">{net < lp && <s>{usd(grossOf(lp, p.taxable, Number(co.iva)))}</s>} {usd(grossOf(net, p.taxable, Number(co.iva)))} × {l.qty} = <b>{usd(grossOf(net * l.qty, p.taxable, Number(co.iva)))}</b>{Number(co.iva) > 0 ? (p.taxable ? (isCL() ? ' · IVA incl.' : ` · IVA ${co.iva}%`) : ' · exento') : ''} · <label>desc. <input className="inp" style={{ width: 52, minHeight: 28, fontSize: 13, padding: '0 4px', textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} aria-label={'Descuento % de ' + p.name}
             defaultValue={l.discount || ''} key={'d' + l.discount} placeholder="0" onBlur={(e) => { const v = parseFloat(e.target.value) || 0; if (discOk(v, sd)) setLines((ls) => ls.map((x) => x.product_id === p.id ? { ...x, discount: v } : x)); else e.target.value = String(l.discount || '') }} />%</label></span></li> })}
         {!lines.length && <li className="empty" style={{ display: 'block', border: 0 }}>Escanea o toca un producto para agregarlo.</li>}</ul>
       {n > 0 && <div className="mh"><label htmlFor="sdisc" className="sub">Descuento a toda la venta (máx. {maxD}%)</label><span><input className="inp" id="sdisc" style={{ width: 70, minHeight: 34, textAlign: 'right' }} type="number" min={0} max={maxD} step={0.5} placeholder="0" defaultValue={sd || ''} key={'s' + sd}
         onBlur={(e) => { const v = parseFloat(e.target.value) || 0; if (lines.every((l) => discOk(l.discount, v))) setSd(v); else e.target.value = String(sd || '') }} /> %</span></div>}
-      <div className="sums"><span className="sub">Subtotal</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}{(Number(co.iva) > 0 || c.iva > 0) && <><span className="sub">IVA</span><span className="r">{usd(c.iva)}</span></>}<span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
+      <div className="sums"><span className="sub">{isCL() ? 'Neto' : 'Subtotal'}</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}{(Number(co.iva) > 0 || c.iva > 0) && <><span className="sub">IVA</span><span className="r">{usd(c.iva)}</span></>}<span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
       <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
     </aside>
     {paying && <PayModal total={c.total} customer={customer} balance={bal} offline={offline} onClose={() => setPaying(false)}
@@ -139,11 +140,11 @@ export default function Vender() {
 }
 
 export function OpenShift({ onDone }: { onDone: () => void }) {
-  const toast = useToast(); const [u, setU] = useState('20'); const [v, setV] = useState('500'); const [busy, setBusy] = useState(false)
+  const toast = useToast(); const [u, setU] = useState(isCL() ? '20000' : '20'); const [v, setV] = useState(isCL() ? '0' : '500'); const [busy, setBusy] = useState(false)
   const open = async () => { setBusy(true); try { await rpc('open_shift', { p_fund_usd: parseFloat(u) || 0, p_fund_ves: parseFloat(v) || 0 }); toast('Turno abierto'); onDone() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <div className="panel" style={{ maxWidth: 520 }}><h3>Abre tu turno para empezar a vender</h3><p className="note">Cuenta el fondo de caja con el que empiezas. Al cerrar, el sistema te dirá cuánto debería haber en cada método de pago.</p>
-    <div className="fgrid" style={{ marginTop: 10 }}><Field label="Fondo en dólares" id="sf-u"><input id="sf-u" type="number" min={0} step="0.01" inputMode="decimal" value={u} onChange={(e) => setU(e.target.value)} /></Field>
-      <Field label="Fondo en bolívares" id="sf-v"><input id="sf-v" type="number" min={0} step="0.01" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></Field></div>
+    <div className="fgrid" style={{ marginTop: 10 }}><Field label={isCL() ? 'Fondo de caja (pesos)' : 'Fondo en dólares'} id="sf-u"><input id="sf-u" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={u} onChange={(e) => setU(e.target.value)} /></Field>
+      {!isCL() && <Field label="Fondo en bolívares" id="sf-v"><input id="sf-v" type="number" min={0} step="0.01" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></Field>}</div>
     <button className="btn big" style={{ marginTop: 12 }} onClick={open} disabled={busy}>Abrir turno</button></div>
 }
 
@@ -153,12 +154,12 @@ function NewCustomer({ doc, onClose, onDone }: { doc: string; onClose: () => voi
   const save = async () => {
     if (!f.name.trim()) return setErr('Escribe el nombre'); setBusy(true)
     const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null }).select('id,name,doc,phone,price_list,credit_limit').single()
-    setBusy(false); if (error) return setErr(/duplicate|unique/i.test(error.message) ? 'Ya existe un cliente con esa cédula o RIF' : error.message)
+    setBusy(false); if (error) return setErr(/duplicate|unique/i.test(error.message) ? 'Ya existe un cliente con ese ' + cfg().idLabel : error.message)
     onDone(data as Customer)
   }
   return <Modal title="Nuevo cliente" onClose={onClose}><div className="fgrid">
     <Field label="Nombre o razón social" id="nk-n"><input id="nk-n" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-    <Field label="Cédula o RIF" id="nk-d"><input id="nk-d" maxLength={20} value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })} /></Field>
+    <Field label={cfg().idLabel} id="nk-d"><input id="nk-d" maxLength={20} placeholder={cfg().idPlaceholder} value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })} />{docWarning(f.doc) && <span className="note" style={{ color: 'var(--red)' }}>{docWarning(f.doc)}</span>}</Field>
     <Field label="Teléfono" id="nk-p"><input id="nk-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field></div>
     {err && <p className="note" style={{ color: 'var(--red)' }} role="alert">{err}</p>}
     <button className="btn big" onClick={save} disabled={busy}>Guardar y usar en esta venta</button></Modal>

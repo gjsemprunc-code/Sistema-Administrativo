@@ -1,8 +1,11 @@
-/** Montos en centavos de dólar (enteros). */
-export const usd = (c: number) =>
-  (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+import { isCL } from './country'
+/** Montos en centavos de la moneda base (enteros): dólares en Venezuela, pesos en Chile (sin decimales). */
+export const usd = (c: number) => isCL()
+  ? (c < 0 ? '-$' : '$') + Math.round(Math.abs(c) / 100).toLocaleString('es-CL')
+  : (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const num = (n: number) => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const bs = (c: number, rate: number) => 'Bs ' + num((c / 100) * rate)
+/** Equivalente en bolívares (solo Venezuela; en Chile no hay segunda moneda). */
+export const bs = (c: number, rate: number) => (isCL() ? '' : 'Bs ' + num((c / 100) * rate))
 export const fdate = (t: string | number | Date) =>
   new Date(t).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' })
 export const ftime = (t: string | number | Date) =>

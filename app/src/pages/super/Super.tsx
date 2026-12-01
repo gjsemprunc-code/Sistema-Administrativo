@@ -5,8 +5,9 @@ import { Modal, Field, Credentials, useLoad, Loading, useToast, LogoPicker } fro
 import { uploadLogo } from '../../lib/logo'
 import { MENU_OPTS, ALL_MENUS, type Menus } from '../../lib/menus'
 import UserMenus from '../../ui/UserMenus'
+import { COUNTRIES, type Country } from '../../lib/country'
 
-type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus; show_receipt: boolean }
+type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus; show_receipt: boolean; country: Country }
 type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean; menus: string[] | null }
 type Cred = { company: string; list: { name: string; role: string; username: string; password: string }[] }
 
@@ -16,7 +17,7 @@ const stBadge = (s: string) => s === 'activo' ? <span className="badge ok">Activ
 
 async function loadAll() {
   const [c, p, s, n, l] = await Promise.all([
-    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus,show_receipt').order('created_at'),
+    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus,show_receipt,country').order('created_at'),
     sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password,menus').order('name'),
     sb.from('sales').select('company_id,total').gte('created_at', monthStart()),
     sb.from('credit_notes').select('company_id,total').gte('created_at', monthStart()),
@@ -67,9 +68,9 @@ export function SuperComercios() {
   if (!data) return <Loading error={error} />
   const list = data.companies.filter((c) => !q || (c.name + c.rif).toLowerCase().includes(q.toLowerCase()))
   return <>
-    <div className="tools"><input className="search" placeholder="Buscar comercio o RIF…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar comercio" /><button className="btn" onClick={() => setCreating(true)}>+ Nuevo comercio</button></div>
+    <div className="tools"><input className="search" placeholder="Buscar comercio, RIF o RUT…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar comercio" /><button className="btn" onClick={() => setCreating(true)}>+ Nuevo comercio</button></div>
     <div className="scroll"><table><thead><tr><th>Comercio</th><th>Plan</th><th>Estado</th><th className="r">Usuarios</th><th className="r">Ventas del mes</th><th>Cliente desde</th><th /></tr></thead><tbody>
-      {list.map((c) => <tr key={c.id}><td><b>{c.name}</b><br /><span className="sub">{c.business_type} · {c.rif}</span></td><td>{planBadge(c.plan)}</td><td>{stBadge(c.status)}</td>
+      {list.map((c) => <tr key={c.id}><td><b>{c.name}</b><br /><span className="sub">{COUNTRIES[c.country || 'VE'].name} · {c.business_type} · {c.rif}</span></td><td>{planBadge(c.plan)}</td><td>{stBadge(c.status)}</td>
         <td className="r">{data.profiles.filter((p) => p.company_id === c.id).length}</td><td className="r">{usd(data.month[c.id] || 0)}</td><td className="sub">{fdate(c.created_at)}</td>
         <td className="r"><button className="btn sm ghost" onClick={() => setView(c.id)}>Gestionar</button></td></tr>)}
       {!list.length && <tr><td colSpan={7} className="empty">No hay comercios{q ? ' con ese nombre' : ' todavía'}.</td></tr>}
@@ -83,7 +84,7 @@ export function SuperComercios() {
 const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')[0] || 'comercio'
 
 function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred) => void }) {
-  const [f, setF] = useState({ name: '', business_type: '', rif: '', phone: '', plan: 'prueba', prefix: '', admin_name: '', admin_username: '' }); const [quick, setQuick] = useState(false)
+  const [f, setF] = useState({ name: '', business_type: '', rif: '', phone: '', plan: 'prueba', prefix: '', admin_name: '', admin_username: '' }); const [quick, setQuick] = useState(false); const [ctry, setCtry] = useState<Country>('VE')
   const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [logo, setLogo] = useState<File | null>(null); const toast = useToast(); const [menus, setMenus] = useState(ALL_MENUS)
   const set = (k: string, v: string) => setF((o) => {
     const n = { ...o, [k]: v }
@@ -94,7 +95,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
     setErr(''); if (!f.name || !f.admin_name || !f.admin_username) return setErr('Completa el nombre del comercio, el administrador y su usuario.')
     setBusy(true)
     try { const r = await rpc('create_company', { p: f })
-      if (quick) { try { await rpc('update_company', { p_id: r.company_id, p: { show_receipt: false } }) } catch (e: any) { toast('Comercio creado, pero la venta rápida no se guardó: ' + e.message) } }
+      if (quick || ctry !== 'VE') { try { await rpc('update_company', { p_id: r.company_id, p: { ...(quick ? { show_receipt: false } : {}), ...(ctry !== 'VE' ? { country: ctry } : {}) } }) } catch (e: any) { toast('Comercio creado, pero el país o la venta rápida no se guardaron: ' + e.message + '. Ajústalo desde Gestionar.') } }
       const full = menus.admin.length === ALL_MENUS.admin.length && menus.empleado.length === ALL_MENUS.empleado.length
       if (!full) { try { await rpc('set_company_menus', { p_id: r.company_id, p: menus }) } catch (e: any) { toast('Comercio creado, pero el menú no se guardó: ' + e.message + '. Ajústalo desde Gestionar.') } }
       if (logo) { try { await uploadLogo(r.company_id, logo) } catch (e: any) { toast('Comercio creado, pero el logo no se pudo subir: ' + e.message + '. Súbelo desde Gestionar.') } }
@@ -105,7 +106,8 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
     <div className="fgrid">
       <Field label="Nombre del comercio" id="nc-n"><input id="nc-n" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Ej.: Farmacia San José" /></Field>
       <Field label="Tipo de negocio" id="nc-t"><input id="nc-t" value={f.business_type} onChange={(e) => set('business_type', e.target.value)} placeholder="Farmacia, ferretería…" /></Field>
-      <Field label="RIF" id="nc-r"><input id="nc-r" value={f.rif} onChange={(e) => set('rif', e.target.value)} placeholder="J-00000000-0" /></Field>
+      <Field label="País" id="nc-c"><select id="nc-c" value={ctry} onChange={(e) => setCtry(e.target.value as Country)}><option value="VE">Venezuela ($ y Bs, tasa BCV, IVA 16 %)</option><option value="CL">Chile (pesos, IVA 19 %)</option></select></Field>
+      <Field label={COUNTRIES[ctry].idShort} id="nc-r"><input id="nc-r" value={f.rif} onChange={(e) => set('rif', e.target.value)} placeholder={COUNTRIES[ctry].idPlaceholder} /></Field>
       <Field label="Teléfono" id="nc-p"><input id="nc-p" type="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
       <Field label="Plan" id="nc-pl"><select id="nc-pl" value={f.plan} onChange={(e) => set('plan', e.target.value)}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}{p.fee ? ' · ' + usd(p.fee) + '/mes' : ' · gratis'}</option>)}</select></Field>
       <Field label="Prefijo de documentos" id="nc-x"><input id="nc-x" maxLength={4} value={f.prefix} onChange={(e) => { setTouched((t) => ({ ...t, p: true })); set('prefix', e.target.value) }} /></Field>
@@ -125,20 +127,21 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
 }
 
 function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; profiles: Prof[]; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
-  const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false })
+  const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false, country: (co.country || 'VE') as Country })
   const [nu, setNu] = useState<null | { name: string; username: string; role: string }>(null); const [busy, setBusy] = useState(false)
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <Modal title={co.name} onClose={onClose} wide>
     <div className="tools">{stBadge(co.status)} {planBadge(co.plan)}<span className="sub">Cliente desde {fdate(co.created_at)} · prefijo {co.prefix}</span></div>
     <div className="fgrid">
       <Field label="Nombre" id="cv-n"><input id="cv-n" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-      <Field label="RIF" id="cv-r"><input id="cv-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
+      <Field label="País" id="cv-c"><select id="cv-c" value={f.country} onChange={(e) => setF({ ...f, country: e.target.value as Country })}><option value="VE">Venezuela</option><option value="CL">Chile</option></select></Field>
+      <Field label={COUNTRIES[f.country].idShort} id="cv-r"><input id="cv-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
       <Field label="Plan" id="cv-p"><select id="cv-p" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}</option>)}</select></Field>
       <Field label="Tipo" id="cv-t"><input id="cv-t" value={f.business_type} onChange={(e) => setF({ ...f, business_type: e.target.value })} /></Field>
       <Field label="Después de cada venta" id="cv-sr"><select id="cv-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo</option></select></Field>
     </div>
     <div className="tools">
-      <button className="btn" disabled={busy} onClick={() => act(() => rpc('update_company', { p_id: co.id, p: f }), 'Comercio actualizado')}>Guardar cambios</button>
+      <button className="btn" disabled={busy} onClick={() => { if (f.country !== (co.country || 'VE') && !window.confirm(`¿Cambiar el país a ${COUNTRIES[f.country].name}? Cambian la moneda, los medios de pago y el IVA (${COUNTRIES[f.country].defaultIva} %). Las ventas ya registradas no se modifican.`)) return; act(() => rpc('update_company', { p_id: co.id, p: f }), 'Comercio actualizado') }}>Guardar cambios</button>
       <button className={'btn ' + (co.status === 'activo' ? 'red' : '')} disabled={busy} onClick={() => act(() => rpc('set_company_status', { p_id: co.id, p_status: co.status === 'activo' ? 'suspendido' : 'activo' }), co.status === 'activo' ? 'Acceso suspendido: sus usuarios no podrán entrar' : 'Acceso reactivado')}>{co.status === 'activo' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
     </div>
     <h3 style={{ margin: '4px 0 0' }}>Menú habilitado</h3>

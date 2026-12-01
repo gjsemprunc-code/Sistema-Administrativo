@@ -6,6 +6,7 @@ import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { downloadXlsx, readTable } from '../../lib/files'
 import { audit } from '../../lib/data'
 import { logoUrl, productImgUrl, uploadProductImage, removeProductImage } from '../../lib/logo'
+import { isCL, grossOf, netOf } from '../../lib/country'
 
 type P = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; cost?: number; image_path?: string | null }
 
@@ -32,8 +33,8 @@ export default function Inventario() {
     const lists = co.price_lists
     try {
       await downloadXlsx(`Inventario ${co.name} ${new Date().toISOString().slice(0, 10)}`,
-        ['Código', 'Código de barras', 'Producto', 'Categoría', 'Existencia', 'Mínimo', 'Costo $', ...lists.map((l) => 'Precio ' + l.name + ' $'), 'IVA', 'Estado'],
-        rows.map((p) => [p.code, p.barcode || '', p.name, p.category, Number(p.stock), Number(p.min_stock), (p.cost || 0) / 100, ...lists.map((l) => p.prices[l.key] != null ? p.prices[l.key] / 100 : null), p.taxable ? co.iva + '%' : 'Exento', p.active ? 'Activo' : 'Inactivo']),
+        ['Código', 'Código de barras', 'Producto', 'Categoría', 'Existencia', 'Mínimo', 'Costo $', ...lists.map((l) => 'Precio ' + l.name + (isCL() ? ' $ (con IVA)' : ' $')), 'IVA', 'Estado'],
+        rows.map((p) => [p.code, p.barcode || '', p.name, p.category, Number(p.stock), Number(p.min_stock), (p.cost || 0) / 100, ...lists.map((l) => p.prices[l.key] != null ? grossOf(p.prices[l.key], p.taxable, Number(co.iva)) / 100 : null), p.taxable ? co.iva + '%' : 'Exento', p.active ? 'Activo' : 'Inactivo']),
         [12, 16, 34, 16, 11, 9, 10, ...lists.map(() => 13), 9, 10])
       await audit(co.id, `Exportó el inventario a Excel (${rows.length} productos)`); toast('Descargando inventario en Excel')
     } catch (e: any) { toast('No se pudo exportar: ' + (e.message || e)) }
@@ -51,7 +52,7 @@ export default function Inventario() {
     <div className="scroll"><table><thead><tr><th>Código</th><th>Producto</th><th className="hide-s">Categoría</th><th className="r">Existencia</th>{admin && <th className="r">Costo</th>}<th className="r">Precio detal</th><th className="r hide-s">IVA</th>{admin && <th />}</tr></thead><tbody>
       {list.map((p) => <tr key={p.id}><td className="sub">{p.code}{p.barcode && <><br />{p.barcode}</>}</td><td><span className="prodcell">{p.image_path ? <img className="thumb sm" src={productImgUrl(p.image_path)} alt="" loading="lazy" /> : <span className="thumb sm empty" />}<b>{p.name}</b></span></td><td className="hide-s sub">{p.category}</td>
         <td className="r">{Number(p.stock) <= Number(p.min_stock) ? <span className="badge red">{Number(p.stock)}</span> : Number(p.stock)}</td>{admin && <td className="r">{usd(p.cost || 0)}</td>}
-        <td className="r">{usd(p.prices.detal || 0)}</td><td className="r hide-s sub">{!Number(co.iva) ? '—' : p.taxable ? co.iva + '%' : 'Exento'}</td>
+        <td className="r">{usd(grossOf(p.prices.detal || 0, p.taxable, Number(co.iva)))}</td><td className="r hide-s sub">{!Number(co.iva) ? '—' : p.taxable ? co.iva + '%' : 'Exento'}</td>
         {admin && <td className="r"><button className="btn sm ghost" onClick={() => setAdj(p)}>Ajustar</button> <button className="btn sm ghost" onClick={() => setEdit(p)}>Editar</button> <button className="btn sm ghost" onClick={() => toggle(p)}>{p.active ? 'Desactivar' : 'Activar'}</button></td>}</tr>)}
       {!list.length && <tr><td colSpan={8} className="empty">{data.length ? 'No hay productos que coincidan.' : 'Aún no hay productos.' + (admin ? ' Agrega el primero o importa tu lista desde Excel.' : '')}</td></tr>}</tbody></table></div>
     {edit && <ProductModal p={edit === 'new' ? null : edit} all={data} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload() }} />}
@@ -65,7 +66,7 @@ export default function Inventario() {
 function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const cats = [...new Set(all.map((x) => x.category))]
   const [f, setF] = useState({ code: p?.code || String(1000 + all.length), barcode: p?.barcode || '', name: p?.name || '', category: p?.category || cats[0] || 'General', taxable: p ? p.taxable : true,
-    cost: p ? ((p.cost || 0) / 100).toFixed(2) : '', min: String(p?.min_stock ?? 5), stock: '0', prices: Object.fromEntries(co.price_lists.map((l) => [l.key, p?.prices[l.key] != null ? (p.prices[l.key] / 100).toFixed(2) : ''])) as Record<string, string> })
+    cost: p ? ((p.cost || 0) / 100).toFixed(isCL() ? 0 : 2) : '', min: String(p?.min_stock ?? 5), stock: '0', prices: Object.fromEntries(co.price_lists.map((l) => [l.key, p?.prices[l.key] != null ? (grossOf(p.prices[l.key], p.taxable, Number(co.iva)) / 100).toFixed(isCL() ? 0 : 2) : ''])) as Record<string, string> })
   const [busy, setBusy] = useState(false); const [img, setImg] = useState<File | 'quitar' | null>(null)
   const preview = img instanceof File ? URL.createObjectURL(img) : img === 'quitar' ? '' : productImgUrl(p?.image_path)
   const save = async () => {
@@ -74,7 +75,7 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     const bar = f.barcode.replace(/\s/g, '') || null
     if (all.some((x) => x.id !== p?.id && x.code === f.code.trim())) return toast('Ya existe un producto con el código ' + f.code)
     if (bar && all.some((x) => x.id !== p?.id && (x.barcode === bar || x.code === bar))) return toast('Ese código de barras ya está en otro producto')
-    const prices: Record<string, number> = {}; co.price_lists.forEach((l) => { const v = cents(f.prices[l.key]); if (v > 0) prices[l.key] = v })
+    const prices: Record<string, number> = {}; co.price_lists.forEach((l) => { const v = netOf(cents(f.prices[l.key]), f.taxable, Number(co.iva)); if (v > 0) prices[l.key] = v })
     const row = { code: f.code.trim(), barcode: bar, name: f.name.trim(), category: f.category.trim() || 'General', taxable: f.taxable, cost: cents(f.cost), prices, min_stock: parseFloat(f.min) || 0 }
     setBusy(true)
     const r = p ? await sb.from('products').update(row).eq('id', p.id) : await sb.from('products').insert({ ...row, company_id: co.id, stock: 0 }).select('id').single()
@@ -94,15 +95,15 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     <Field label="Categoría" id="ep-k"><input id="ep-k" list="catlist" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /><datalist id="catlist">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
     {Number(co.iva) > 0 ? <Field label="IVA" id="ep-t"><select id="ep-t" value={f.taxable ? '1' : '0'} onChange={(e) => setF({ ...f, taxable: e.target.value === '1' })}><option value="1">Gravado ({co.iva}%)</option><option value="0">Exento de IVA</option></select></Field>
       : <Field label="IVA" id="ep-t"><input id="ep-t" disabled value="El comercio no cobra IVA" /></Field>}
-    <Field label="Costo ($)" id="ep-co"><input id="ep-co" type="number" min={0} step="0.01" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
-    {co.price_lists.map((l) => <Field key={l.key} label={`Precio ${l.name} ($)`} id={'ep-l-' + l.key}><input id={'ep-l-' + l.key} type="number" min={0} step="0.01" inputMode="decimal" value={f.prices[l.key]} onChange={(e) => setF({ ...f, prices: { ...f.prices, [l.key]: e.target.value } })} /></Field>)}
+    <Field label={isCL() ? 'Costo neto ($)' : 'Costo ($)'} id="ep-co"><input id="ep-co" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
+    {co.price_lists.map((l) => <Field key={l.key} label={`Precio ${l.name} ($${isCL() ? ', con IVA' : ''})`} id={'ep-l-' + l.key}><input id={'ep-l-' + l.key} type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.prices[l.key]} onChange={(e) => setF({ ...f, prices: { ...f.prices, [l.key]: e.target.value } })} /></Field>)}
     {!p && <Field label="Existencia inicial" id="ep-s"><input id="ep-s" type="number" min={0} step="1" value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></Field>}
     <div className="field" style={{ gridColumn: '1/-1' }}><label>Foto del producto (opcional)</label><div className="logo-pick">
       <div className="lp-prev">{preview ? <img src={preview} alt="Foto del producto" /> : <span>Sin foto</span>}</div>
       <div className="tools" style={{ margin: 0 }}><label className="btn ghost" style={{ cursor: 'pointer' }}>{preview ? 'Cambiar foto' : 'Agregar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Foto del producto" onChange={(e) => { const x = e.target.files?.[0]; if (x) setImg(x); e.target.value = '' }} /></label>
         {preview && <button type="button" className="btn ghost" onClick={() => setImg(p?.image_path ? 'quitar' : null)}>Quitar foto</button>}</div></div></div>
     <Field label="Avisarme cuando queden" id="ep-m"><input id="ep-m" type="number" min={0} step="1" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} /></Field></div>
-    {cents(f.prices.detal) > 0 && <p className="note">Margen detal: {Math.round((cents(f.prices.detal) - cents(f.cost)) / cents(f.prices.detal) * 100)}%</p>}
+    {cents(f.prices.detal) > 0 && (() => { const n = netOf(cents(f.prices.detal), f.taxable, Number(co.iva)); return <p className="note">Margen detal: {Math.round((n - cents(f.cost)) / n * 100)}%{isCL() ? ' (sobre el precio neto)' : ''}</p> })()}
     <button className="btn big" onClick={save} disabled={busy}>Guardar producto</button></Modal>
 }
 
@@ -136,7 +137,7 @@ function PrintModal({ list, onClose }: { list: P[]; onClose: () => void }) {
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" src={logoUrl(co.logo_path)} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} />}<div><h2 style={{ margin: 0 }}>{co.name}</h2><div>RIF {co.rif}</div></div></div>
         <div style={{ textAlign: 'right' }}><b>INVENTARIO</b><br />{fdate(Date.now())} · {list.length} productos<br />Valor a costo: {usd(val)}</div></div>
       <table style={{ marginTop: 10 }}><thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th className="r">Exist.</th><th className="r">Costo $</th><th className="r">Detal $</th><th className="r">Total costo $</th></tr></thead><tbody>
-        {list.map((p) => <tr key={p.id}><td>{p.code}</td><td>{p.name}{!p.active && ' (inactivo)'}</td><td>{p.category}</td><td className="r">{Number(p.stock)}</td><td className="r">{usd(p.cost || 0)}</td><td className="r">{usd(p.prices.detal || 0)}</td><td className="r">{usd(Number(p.stock) * (p.cost || 0))}</td></tr>)}</tbody></table>
+        {list.map((p) => <tr key={p.id}><td>{p.code}</td><td>{p.name}{!p.active && ' (inactivo)'}</td><td>{p.category}</td><td className="r">{Number(p.stock)}</td><td className="r">{usd(p.cost || 0)}</td><td className="r">{usd(grossOf(p.prices.detal || 0, p.taxable, Number(co.iva)))}</td><td className="r">{usd(Number(p.stock) * (p.cost || 0))}</td></tr>)}</tbody></table>
     </div>
     <div className="tools"><button className="btn" onClick={() => { try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir / Guardar PDF</button><button className="btn ghost" onClick={onClose}>Cerrar</button></div>
   </Modal>
@@ -144,7 +145,7 @@ function PrintModal({ list, onClose }: { list: P[]; onClose: () => void }) {
 
 function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const [t, setT] = useState(''); const [busy, setBusy] = useState(false)
-  const money = (s: string) => { let x = String(s).replace(/[^\d.,-]/g, ''); if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.'); const v = Math.round(parseFloat(x) * 100); return v > 0 ? v : 0 }
+  const money = (s: string) => { let x = String(s).replace(/[^\d.,-]/g, ''); if (isCL() && /\.\d{3}(\D|$)/.test(x)) x = x.replace(/\./g, ''); if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.'); const v = Math.round(parseFloat(x) * 100); return v > 0 ? v : 0 }
   const run = async () => {
     const rows = t.split('\n').map((l) => l.split(/[;\t]/).map((x) => x.trim())).filter((r) => r.length >= 5 && r[1])
     const seen = new Set<string>(); let n = 0, u = 0, skip = 0; setBusy(true)
@@ -152,9 +153,10 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
       const det = money(r[4]); if (!r[0] || seen.has(r[0]) || !det) { skip++; continue } seen.add(r[0])
       const cost = money(r[3]), stock = Math.max(0, parseFloat(r[5]) || 0), ex = all.find((p) => p.code === r[0])
       const ivaCol = (r[6] || '').trim().toLowerCase(), taxable = ivaCol ? !/^(e|ex|exento|no|0|0%|n)$/.test(ivaCol) : undefined
-      if (ex) { const { error } = await sb.from('products').update({ prices: { ...ex.prices, detal: det }, ...(cost ? { cost } : {}), ...(taxable !== undefined ? { taxable } : {}) }).eq('id', ex.id); if (error) { skip++; continue }
+      const netDet = netOf(det, taxable ?? ex?.taxable ?? true, Number(co.iva))   // Chile: la lista trae precios con IVA
+      if (ex) { const { error } = await sb.from('products').update({ prices: { ...ex.prices, detal: netDet }, ...(cost ? { cost } : {}), ...(taxable !== undefined ? { taxable } : {}) }).eq('id', ex.id); if (error) { skip++; continue }
         if (stock !== Number(ex.stock)) await rpc('adjust_stock', { p_product: ex.id, p_mode: 'set', p_qty: stock, p_reason: 'Importación de lista' }).catch(() => {}); u++ }
-      else { const { data, error } = await sb.from('products').insert({ company_id: co.id, code: r[0], name: r[1], category: r[2] || 'General', cost, prices: { detal: det, mayor: Math.round(det * 0.88) }, taxable: taxable ?? true, stock: 0, min_stock: 5 }).select('id').single()
+      else { const { data, error } = await sb.from('products').insert({ company_id: co.id, code: r[0], name: r[1], category: r[2] || 'General', cost, prices: { detal: netDet, mayor: Math.round(netDet * 0.88) }, taxable: taxable ?? true, stock: 0, min_stock: 5 }).select('id').single()
         if (error) { skip++; continue } if (stock > 0) await rpc('adjust_stock', { p_product: (data as any).id, p_mode: 'in', p_qty: stock, p_reason: 'Importación de lista' }).catch(() => {}); n++ }
     }
     setBusy(false); if (!n && !u) return toast('No encontré filas válidas')

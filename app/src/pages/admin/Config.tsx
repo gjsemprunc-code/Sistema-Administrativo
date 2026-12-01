@@ -5,6 +5,7 @@ import { ROLES } from '../../lib/format'
 import { audit } from '../../lib/data'
 import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } from '../../ui/kit'
 import UserMenus from '../../ui/UserMenus'
+import { cfg, isCL } from '../../lib/country'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
@@ -19,16 +20,16 @@ export default function Config() {
   return <div className="cols">
     <div className="panel"><h3>Datos del comercio</h3><div className="fgrid">
       <Field label="Nombre" id="cf-n"><input id="cf-n" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-      <Field label="RIF" id="cf-r"><input id="cf-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
+      <Field label={cfg().idShort} id="cf-r"><input id="cf-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
       <Field label="Teléfono" id="cf-p"><input id="cf-p" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
       <Field label="Dirección" id="cf-a"><input id="cf-a" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
       <Field label="Prefijo de documentos" id="cf-x"><input id="cf-x" maxLength={4} value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value.toUpperCase() })} /></Field></div>
       <h3 style={{ marginTop: 16 }}>Impuestos y ventas</h3><div className="fgrid">
       <Field label="IVA general (%) · pon 0 si no cobras IVA" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
-      <Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>
-      <Field label="IGTF 3% en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field>
+      {!isCL() && <><Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>
+      <Field label="IGTF 3% en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field></>}
       <Field label="Descuento máximo de los vendedores (%)" id="cf-md"><input id="cf-md" type="number" min={0} max={100} step="0.5" value={f.max_discount} onChange={(e) => setF({ ...f, max_discount: e.target.value })} /></Field></div>
-      <p className="note" style={{ marginTop: 8 }}>Confirma con tu contador si debes cobrar IGTF. Se aplica a pagos en efectivo $ y Zelle, solo sobre lo que se aplica a la cuenta.</p>
+      <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'En Chile los precios se ingresan con IVA incluido y el total de cada venta se redondea al peso.' : 'Confirma con tu contador si debes cobrar IGTF. Se aplica a pagos en efectivo $ y Zelle, solo sobre lo que se aplica a la cuenta.'}</p>
       <h3 style={{ marginTop: 16 }}>Comprobante</h3>
       <Field label="Después de cada venta" id="cf-sr"><select id="cf-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo (se puede ver desde el aviso o en Ventas)</option></select></Field>
       <Field label="Mensaje al pie" id="cf-ft"><input id="cf-ft" maxLength={120} placeholder="Gracias por su compra · Cambios en 7 días con este ticket" value={f.receipt_footer} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></Field>

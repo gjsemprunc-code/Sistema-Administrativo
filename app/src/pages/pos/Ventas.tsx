@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { sb } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, fdate, ftime } from '../../lib/format'
-import { METHODS, M, type Method } from '../../lib/pos'
+import { methods, M, type Method } from '../../lib/pos'
 import { useLoad, Loading } from '../../ui/kit'
 import Receipt from './Receipt'
 
@@ -45,7 +45,7 @@ export default function Ventas() {
       <div className="field"><label htmlFor="vfrom">Desde</label><input className="inp" type="date" id="vfrom" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="vto">Hasta</label><input className="inp" type="date" id="vto" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>
       {admin && <><div className="field"><label htmlFor="vu">Vendedor</label><select className="inp" id="vu" value={vu} onChange={(e) => setVu(e.target.value)}><option value="">Todos</option>{data.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-        <div className="field"><label htmlFor="vm">Método de pago</label><select className="inp" id="vm" value={vm} onChange={(e) => setVm(e.target.value)}><option value="">Todos</option>{METHODS.map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></div></>}
+        <div className="field"><label htmlFor="vm">Método de pago</label><select className="inp" id="vm" value={vm} onChange={(e) => setVm(e.target.value)}><option value="">Todos</option>{methods().map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></div></>}
     </div>
     <div className="scroll"><table><thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th className="hide-s">Vendedor</th><th className="hide-s">Pago</th><th className="r">Total</th><th>Estado</th></tr></thead><tbody>
       {l.slice(0, 300).map((s) => <tr key={s.id} className="click" onClick={() => setDoc(s.id)}><td><b>{s.number}</b></td><td className="sub">{fdate(s.created_at)} {ftime(s.created_at)}</td><td>{cname(s.customer_id)}</td>
