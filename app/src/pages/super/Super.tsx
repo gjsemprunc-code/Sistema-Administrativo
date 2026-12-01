@@ -138,7 +138,7 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <Field label={COUNTRIES[f.country].idShort} id="cv-r"><input id="cv-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
       <Field label="Plan" id="cv-p"><select id="cv-p" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}</option>)}</select></Field>
       <Field label="Tipo" id="cv-t"><input id="cv-t" value={f.business_type} onChange={(e) => setF({ ...f, business_type: e.target.value })} /></Field>
-      <Field label="Documentos fiscales" id="cv-fp"><select id="cv-fp" value={f.fiscal_provider} onChange={(e) => setF({ ...f, fiscal_provider: e.target.value })}><option value="">Desactivado (solo nota o comprobante)</option><option value="simulador">Simulador de pruebas (sin validez tributaria)</option></select></Field>
+      <Field label="Documentos fiscales" id="cv-fp"><select id="cv-fp" value={f.fiscal_provider} onChange={(e) => setF({ ...f, fiscal_provider: e.target.value })}><option value="">Desactivado (solo nota o comprobante)</option><option value="simulador">Simulador de pruebas (sin validez tributaria)</option><option value="simulador_caida">Simulador con el proveedor caído (probar contingencia)</option></select></Field>
       <Field label="Después de cada venta" id="cv-sr"><select id="cv-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo</option></select></Field>
     </div>
     <div className="tools">

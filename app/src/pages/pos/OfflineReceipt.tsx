@@ -22,6 +22,7 @@ export default function OfflineReceipt({ p, onClose }: { p: Pending; onClose: ()
       <b>{row('TOTAL', B(grand))}</b>{!cl && <>Ref. {usd(grand)} · tasa {num(r)}</>}<hr />
       {v.pays.map((x, k) => <div key={k}>{M[x.method as Method].n} {fmtNative(x.amount_native, x.method as Method)}{x.reference ? ' ref ' + x.reference : ''}</div>)}
       {v.change > 0 && <div>Vuelto {v.changeCur === 'USD' ? usd(v.change) : B(v.change)}</div>}
+      {co.fiscal_provider && <div style={{ textAlign: 'center', marginTop: 4 }}><b>{(p.payload as any).doc_type === 'factura' ? 'Factura' : cl ? 'Boleta' : 'Factura'}: se emitirá al volver la conexión</b></div>}
       <div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>Pendiente de sincronizar · {cl ? 'documento no tributario' : 'documento no fiscal'}</div>
     </div>
     <div className="tools"><button className="btn" onClick={() => { try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button><button className="btn ghost" onClick={onClose}>Cerrar</button></div>

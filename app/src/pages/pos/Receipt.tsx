@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
@@ -9,7 +9,7 @@ import { isCL, cfg, grossOf } from '../../lib/country'
 import ReturnModal from './Return'
 
 async function loadSale(id: string) {
-  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone), credit_notes(number,total), fiscal_documents(*)').eq('id', id).single()
+  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total), fiscal_documents(*)').eq('id', id).single()
   if (error) throw new Error(error.message)
   return data as any
 }
@@ -28,7 +28,10 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
   const items = s.sale_items as any[], pays = s.payments as any[]
   const row = (a: string, b: string) => <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{a}</span><span>{b}</span></span>
   const print = () => { try { window.print() } catch { toast('La impresión no está disponible') } }
-  const waText = () => `${co.name}\n${cl ? 'Comprobante de venta' : 'Nota de entrega'} ${s.number} · ${fdate(s.created_at)}\n` + items.map((i) => `${Number(i.qty)} x ${i.name}: ${usd(G(i, i.price * i.qty))}`).join('\n') + (cl ? `\nTotal: ${usd(grand)}` : `\nTotal: ${B(grand)} (ref. ${usd(grand)}, tasa ${num(r)})`) + (co.receipt_footer ? `\n${co.receipt_footer}` : '')
+  const docLine = fd ? `${docTitle.charAt(0) + docTitle.slice(1).toLowerCase()}${fd.folio ? ' Nº ' + fd.folio : ''}${fd.control_number ? ' · Nº de control ' + fd.control_number : ''}${fd.provider !== 'simulador' && fd.provider !== 'simulador_caida' ? '' : ' (prueba, sin validez tributaria)'}` : `${cl ? 'Comprobante de venta' : 'Nota de entrega'} ${s.number}`
+  const pdf = (fd?.response as any)?.pdf_url as string | undefined
+  const qrText = () => [fd?.provider?.startsWith('simulador') ? 'SIMULADO' : 'DTE', cfg().idShort + ':' + co.rif, 'TIPO:' + (fd?.doc_type || ''), fd?.folio ? 'FOLIO:' + fd.folio : '', fd?.control_number ? 'CONTROL:' + fd.control_number : '', 'FECHA:' + new Date(s.created_at).toISOString().slice(0, 10), 'TOTAL:' + Math.round(grand / 100)].filter(Boolean).join('|')
+  const waText = () => `${co.name}\n${docLine} · ${fdate(s.created_at)}\n` + items.map((i) => `${Number(i.qty)} x ${i.name}: ${usd(G(i, i.price * i.qty))}`).join('\n') + (cl ? `\nTotal: ${usd(grand)}` : `\nTotal: ${B(grand)} (ref. ${usd(grand)}, tasa ${num(r)})`) + (pdf ? `\nDocumento: ${pdf}` : '') + (co.receipt_footer ? `\n${co.receipt_footer}` : '')
   const waLink = (phone: string) => { const d = phone.replace(/\D/g, ''); const pp = cfg().phonePrefix, ph = d.startsWith(pp) ? d : pp + d.replace(/^0/, ''); return `https://wa.me/${ph}?text=${encodeURIComponent(waText())}` }
 
   return <Modal title={'Documento ' + s.number} onClose={onClose} wide={mode === 'carta'}>
@@ -41,11 +44,13 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       <b>{row('TOTAL', B(grand))}</b>{!cl && <>Ref. {usd(grand)} · tasa {num(r)}</>}<hr />
       {pays.map((p) => <div key={p.id}>{M[p.method as Method].n} {fmtNative(Number(p.amount_native), p.method)}{p.reference ? ' ref ' + p.reference : ''}</div>)}
       {Number(s.change_amount) > 0 && <div>Vuelto {s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</div>}
-      {co.receipt_footer && <><hr /><div style={{ textAlign: 'center' }}>{co.receipt_footer}</div></>}<div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>{fd ? (fd.provider === 'simulador' ? 'SIMULACIÓN · sin validez tributaria' : '') : cl ? 'Documento no tributario' : 'Documento no fiscal'}</div>
+      {fd?.status === 'aceptado' && <><hr /><Timbre fd={fd} cl={cl} code={qrText()} small /></>}
+      {co.receipt_footer && <><hr /><div style={{ textAlign: 'center' }}>{co.receipt_footer}</div></>}<div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>{fd ? (fd.provider.startsWith('simulador') ? 'SIMULACIÓN · sin validez tributaria' : '') : cl ? 'Documento no tributario' : 'Documento no fiscal'}</div>
     </div> : <div className="inv-doc">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2>{fd && co.legal_name && co.legal_name !== co.name && <div><b>{co.legal_name}</b></div>}<div>{cfg().idShort} {co.rif}<br />{co.address} {co.phone}</div></div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2>{fd && co.legal_name && co.legal_name !== co.name && <div><b>{co.legal_name}</b></div>}<div>{cfg().idShort} {co.rif}{fd && co.giro ? <><br />Giro: {co.giro}</> : null}{fd && co.activity_code ? <> · Act. {co.activity_code}</> : null}<br />{[co.address, fd ? co.comuna : null, fd ? co.city : null, co.phone].filter(Boolean).join(' · ')}</div></div></div>
         <div style={{ textAlign: 'right' }}><b>{docTitle}</b><br />{fd?.folio ? <>Folio Nº {fd.folio}<br /></> : null}{fd?.control_number ? <>Nº de control: {fd.control_number}<br /></> : !cl && !fd ? <>Nº de control: <i>asignado por la imprenta digital</i><br /></> : null}{fd ? 'Venta ' : 'Nº '}{s.number}<br />{fdate(s.created_at)} {ftime(s.created_at)}</div></div>
-      <p style={{ margin: '12px 0' }}>Cliente: <b>{k ? k.name : 'Cliente general'}</b>{k?.doc && ' · ' + k.doc}<br />{seller && <>Atendido por: {seller} · </>}Lista: {co.price_lists.find((l) => l.key === s.price_list)?.name || 'Detal'}{!cl && <> · Tasa BCV: {num(r)}</>}</p>
+      {fd?.doc_type === 'factura' && k ? <div className="doc-receptor"><b>Señor(es):</b> {k.name}<br />{cfg().idShort}: {k.doc || '—'}{k.giro ? <> · Giro: {k.giro}</> : null}<br />{[k.address, k.comuna, k.city].filter(Boolean).join(', ') || '—'}</div> : null}
+      <p style={{ margin: '12px 0' }}>Cliente: <b>{k ? k.name : fd ? 'Consumidor final' : 'Cliente general'}</b>{k?.doc && ' · ' + k.doc}<br />{seller && <>Atendido por: {seller} · </>}Lista: {co.price_lists.find((l) => l.key === s.price_list)?.name || 'Detal'}{!cl && <> · Tasa BCV: {num(r)}</>}</p>
       <table><thead><tr><th>Cant.</th><th>Descripción</th>{cl ? <><th className="r">Precio</th><th className="r">Total</th></> : <><th className="r">Precio Bs</th><th className="r">Total Bs</th><th className="r">Ref. $</th></>}</tr></thead><tbody>
         {items.map((i) => <tr key={i.id}><td>{Number(i.qty)}</td><td>{i.name}{Number(i.tax_rate) || !Number(co.iva) ? '' : ' (E)'}{Number(i.discount_pct) > 0 && <span style={{ fontSize: 11 }}> (desc. {Number(i.discount_pct)}%)</span>}</td><td className="r">{B(G(i, i.price))}</td><td className="r">{B(G(i, i.price * i.qty))}</td>{Ref(i.price * i.qty)}</tr>)}</tbody></table>
       <table style={{ marginTop: 8 }}><tbody>
@@ -56,11 +61,12 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
         {pays.map((p) => <tr key={p.id}><td>Pago: {M[p.method as Method].n}{p.reference && ' · ref. ' + p.reference}</td><td className="r" colSpan={cl ? 1 : 2}>{fmtNative(Number(p.amount_native), p.method)}</td></tr>)}
         {Number(s.change_amount) > 0 && <tr><td>Vuelto</td><td className="r" colSpan={cl ? 1 : 2}>{s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</td></tr>}</tbody></table>
       {s.credit_notes?.length > 0 && <p style={{ margin: '10px 0 0' }}><b>Notas de crédito:</b> {s.credit_notes.map((n: any) => `${n.number} (${usd(n.total)})`).join(', ')}</p>}
+      {fd?.status === 'aceptado' && <Timbre fd={fd} cl={cl} code={qrText()} />}
       {co.receipt_footer && <p style={{ margin: '10px 0 0', textAlign: 'center' }}>{co.receipt_footer}</p>}
-      <p style={{ fontSize: 11, margin: '10px 0 0' }}>{Number(co.iva) > 0 ? '(E) Exento de IVA. ' : 'Comercio no contribuyente de IVA. '}{fd ? (cl ? 'Precios con IVA incluido. ' : 'Montos en bolívares a la tasa BCV del día de la operación. ') + (fd.provider === 'simulador' ? 'Documento emitido en MODO DE PRUEBA: sin validez tributaria.' : 'Documento tributario electrónico.') : cl ? 'Precios con IVA incluido. Documento no tributario: la boleta electrónica la emite el proveedor autorizado por el SII.' : 'Montos en bolívares a la tasa BCV del día de la operación; el equivalente en dólares es referencial. Documento no fiscal: la factura fiscal la emite la imprenta digital autorizada.'}</p>
+      <p style={{ fontSize: 11, margin: '10px 0 0' }}>{Number(co.iva) > 0 ? '(E) Exento de IVA. ' : 'Comercio no contribuyente de IVA. '}{fd ? (cl ? 'Precios con IVA incluido. ' : 'Montos en bolívares a la tasa BCV del día de la operación. ') + (fd.provider.startsWith('simulador') ? 'Documento emitido en MODO DE PRUEBA: sin validez tributaria.' : 'Documento tributario electrónico.') : cl ? 'Precios con IVA incluido. Documento no tributario: la boleta electrónica la emite el proveedor autorizado por el SII.' : 'Montos en bolívares a la tasa BCV del día de la operación; el equivalente en dólares es referencial. Documento no fiscal: la factura fiscal la emite la imprenta digital autorizada.'}</p>
     </div>}
     <div className="tools"><button className="btn" onClick={print}>Imprimir</button><button className="btn ghost" onClick={() => setMode(mode === 'ticket' ? 'carta' : 'ticket')}>{mode === 'ticket' ? 'Formato carta' : 'Ticket 80 mm'}</button>
-      <button className="btn ghost" onClick={() => setWa(k?.phone || '')}>Enviar por WhatsApp</button>{s.status !== 'devuelta' && <button className="btn ghost" onClick={() => setRet(true)}>{me!.role === 'admin' ? 'Devolución o nota de crédito' : 'Devolución (autoriza el administrador)'}</button>}<button className="btn ghost" onClick={onClose}>Cerrar</button></div>
+      <button className="btn ghost" onClick={() => setWa(k?.phone || '')}>Enviar por WhatsApp</button><a className="btn ghost" style={{ display: 'inline-grid', placeItems: 'center', textDecoration: 'none' }} href={`mailto:${encodeURIComponent(k?.email || '')}?subject=${encodeURIComponent(docLine + ' · ' + co.name)}&body=${encodeURIComponent(waText())}`}>Enviar por correo</a>{s.status !== 'devuelta' && <button className="btn ghost" onClick={() => setRet(true)}>{me!.role === 'admin' ? 'Devolución o nota de crédito' : 'Devolución (autoriza el administrador)'}</button>}<button className="btn ghost" onClick={onClose}>Cerrar</button></div>
     {wa !== null && <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid" style={{ alignItems: 'end' }}>
       <div className="field"><label htmlFor="wa-p">Teléfono del cliente</label><input id="wa-p" type="tel" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="0412-555-0000" /></div>
       {wa.replace(/\D/g, '').length >= (cfg().phonePrefix === '56' ? 9 : 10) ? <a className="btn" style={{ display: 'inline-grid', placeItems: 'center', textDecoration: 'none', background: '#128c4a' }} href={waLink(wa)} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
@@ -69,7 +75,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
   </Modal>
 }
 
-type FD = { id: string; doc_type: 'boleta' | 'factura' | 'nota_credito'; status: 'pendiente' | 'aceptado' | 'rechazado' | 'anulado'; provider: string; folio: number | null; control_number: string | null; error: string | null }
+type FD = { id: string; doc_type: 'boleta' | 'factura' | 'nota_credito'; status: 'pendiente' | 'aceptado' | 'rechazado' | 'anulado'; provider: string; folio: number | null; control_number: string | null; error: string | null; response?: any }
 
 /** Estado del documento fiscal de la venta: emitiendo, aceptado (modo prueba o real) o rechazado con reintento. */
 function FiscalStatus({ fd, admin, onChange }: { fd: FD; admin: boolean; onChange: () => void }) {
@@ -78,10 +84,24 @@ function FiscalStatus({ fd, admin, onChange }: { fd: FD; admin: boolean; onChang
   const name = fd.doc_type === 'boleta' ? 'Boleta' : fd.doc_type === 'factura' ? 'Factura' : 'Nota de crédito'
   return <div className={'fiscal-st ' + fd.status}>
     {fd.status === 'aceptado' && <span><b>{name} emitida</b>{fd.folio ? ' · folio ' + fd.folio : ''}{fd.control_number ? ' · control ' + fd.control_number : ''}</span>}
-    {fd.status === 'pendiente' && <span><b>Emitiendo {name.toLowerCase()}…</b> Si no hay conexión con el proveedor, se reintenta sola.</span>}
+    {fd.status === 'pendiente' && <span><b>Emitiendo {name.toLowerCase()}…</b> {fd.error ? fd.error : 'Si no hay conexión con el proveedor, se reintenta sola.'}</span>}
     {fd.status === 'rechazado' && <span><b>{name} rechazada:</b> {fd.error}</span>}
-    {fd.provider === 'simulador' && <span className="fiscal-sim">SIMULACIÓN · sin validez tributaria</span>}
-    {fd.status === 'pendiente' && <button className="btn sm ghost" disabled={busy} onClick={() => run('fiscal_send')}>Actualizar</button>}
+    {fd.provider.startsWith('simulador') && <span className="fiscal-sim">SIMULACIÓN · sin validez tributaria</span>}
+    {fd.status === 'pendiente' && <button className="btn sm ghost" disabled={busy} onClick={() => run('fiscal_send')}>Reintentar ahora</button>}
     {fd.status === 'rechazado' && admin && <button className="btn sm" disabled={busy} onClick={() => run('fiscal_retry')}>Reintentar</button>}
+  </div>
+}
+
+/** Timbre del documento: en Chile el timbre electrónico del SII; en Venezuela el QR y el número de control de la imprenta digital.
+ *  El proveedor real devolverá su imagen (response.timbre_img); mientras tanto se genera un QR con los datos del documento. */
+function Timbre({ fd, cl, code, small }: { fd: FD; cl: boolean; code: string; small?: boolean }) {
+  const real = fd.response?.timbre_img as string | undefined
+  const [img, setImg] = useState<string>(real || '')
+  useEffect(() => { if (real) return; let live = true; import('qrcode').then((q) => q.toDataURL(code, { margin: 1, width: 220 })).then((u) => live && setImg(u)).catch(() => {}); return () => { live = false } }, [code, real])
+  const sim = fd.provider.startsWith('simulador')
+  return <div className={'timbre' + (small ? ' sm' : '')}>
+    {img ? <img src={img} alt={cl ? 'Timbre electrónico' : 'Código QR del documento'} /> : <div className="timbre-ph" />}
+    <div>{cl ? <><b>Timbre electrónico SII</b><br />{sim ? 'TIMBRE SIMULADO · sin validez tributaria' : 'Verifique documento en sii.cl'}</>
+      : <><b>Factura digital</b>{fd.control_number ? <><br />Nº de control {fd.control_number}</> : null}<br />{sim ? 'QR SIMULADO · sin validez tributaria' : 'Emitida por imprenta digital autorizada'}</>}</div>
   </div>
 }
