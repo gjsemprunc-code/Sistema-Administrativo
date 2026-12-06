@@ -9,13 +9,14 @@ import { cfg, isCL } from '../../lib/country'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
-  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '', show_receipt: c.show_receipt !== false, legal_name: c.legal_name || '', giro: c.giro || '', activity_code: c.activity_code || '', comuna: c.comuna || '', city: c.city || '' })
+  const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, igtf_rate: String(c.igtf_rate ?? 3), max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '', show_receipt: c.show_receipt !== false, legal_name: c.legal_name || '', giro: c.giro || '', activity_code: c.activity_code || '', comuna: c.comuna || '', city: c.city || '' })
   const [busy, setBusy] = useState(false); const [list, setList] = useState(false); const [bulk, setBulk] = useState(false)
   const save = async () => {
     const iva = parseFloat(f.iva), md = parseFloat(f.max_discount)
     if (isNaN(iva) || iva < 0 || iva > 100) return toast('El IVA debe estar entre 0 y 100'); if (isNaN(md) || md < 0 || md > 100) return toast('El descuento máximo debe estar entre 0 y 100')
     if (!f.name.trim()) return toast('Escribe el nombre del comercio'); setBusy(true)
-    try { await rpc('update_settings', { p: { ...f, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
+    const ir = parseFloat(f.igtf_rate); if (!(ir >= 0 && ir <= 10)) { toast('El porcentaje del IGTF debe estar entre 0 y 10'); setBusy(false); return }
+    try { await rpc('update_settings', { p: { ...f, igtf_rate: ir, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
   }
   return <div className="cols">
     <div className="panel"><h3>Datos del comercio</h3><div className="fgrid">
@@ -31,10 +32,12 @@ export default function Config() {
         <Field label="Comuna" id="cf-co"><input id="cf-co" maxLength={60} value={f.comuna} onChange={(e) => setF({ ...f, comuna: e.target.value })} /></Field></>}
       <Field label="Ciudad" id="cf-ci"><input id="cf-ci" maxLength={60} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field></div>
       <p className="note" style={{ marginTop: 8 }}>Emisión de documentos fiscales: <b>{c.fiscal_provider === 'simulador' ? 'modo de prueba (simulador, sin validez tributaria)' : c.fiscal_provider === 'simulador_caida' ? 'modo de prueba con el proveedor caído (para probar la contingencia)' : c.fiscal_provider ? c.fiscal_provider : 'desactivada'}</b>. La activa el proveedor del sistema.</p>
+      {isCL() && !c.fiscal_provider && <p className="note" style={{ marginTop: 6, color: 'var(--red)' }}>Recuerda: el SII exige boleta electrónica en <b>todas</b> las ventas, también las pagadas con tarjeta (Res. Ex. N.º 12 de 2025). Mientras la emisión no esté activada en Administrativo, el comprobante del sistema no reemplaza a la boleta: emítela con tu sistema autorizado o pide la activación al proveedor.</p>}
       <h3 style={{ marginTop: 16 }}>Impuestos y ventas</h3><div className="fgrid">
       <Field label="IVA general (%) · pon 0 si no cobras IVA" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
       {!isCL() && <><Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>
-      <Field label="IGTF 3% en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field></>}
+      <Field label="IGTF en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field>
+      {f.igtf && <Field label="Porcentaje del IGTF (%) · hoy 3 %" id="cf-igr"><input id="cf-igr" type="number" min={0} max={10} step="0.5" value={f.igtf_rate} onChange={(e) => setF({ ...f, igtf_rate: e.target.value })} /></Field>}</>}
       <Field label="Descuento máximo de los vendedores (%)" id="cf-md"><input id="cf-md" type="number" min={0} max={100} step="0.5" value={f.max_discount} onChange={(e) => setF({ ...f, max_discount: e.target.value })} /></Field></div>
       <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'En Chile los precios se ingresan con IVA incluido y el total de cada venta se redondea al peso.' : 'Confirma con tu contador si debes cobrar IGTF. Se aplica a pagos en efectivo $ y Zelle, solo sobre lo que se aplica a la cuenta.'}</p>
       <h3 style={{ marginTop: 16 }}>Comprobante</h3>

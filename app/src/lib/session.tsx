@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { sb, rpc, loginEmail } from './supabase'
-import { isNetErr, bindUser, onSyncNotice } from './offline'
+import { isNetErr, bindUser, onSyncNotice, clearLocal } from './offline'
 import { setCountry } from './country'
 
 export type Company = {
-  id: string; name: string; rif: string; prefix: string; rate: number; rate_at: string | null; iva: number; igtf: boolean
+  id: string; name: string; rif: string; prefix: string; rate: number; rate_at: string | null; iva: number; igtf: boolean; igtf_rate?: number
   taxpayer: string; max_discount: number; receipt_footer: string | null; status: string; plan: string; price_lists: { key: string; name: string }[]
   phone: string | null; address: string | null; business_type: string; rate_auto?: boolean; show_receipt?: boolean; country?: 'VE' | 'CL'; legal_name?: string | null; giro?: string | null; activity_code?: string | null; comuna?: string | null; city?: string | null; fiscal_provider?: string | null; logo_path: string | null; menus: { admin?: string[]; empleado?: string[] } | null
 }
@@ -63,7 +63,8 @@ export function SessionProvider({ children, onNotice }: { children: ReactNode; o
   }, [refresh])
 
   const logout = useCallback(async (why?: string) => {
-    await sb.auth.signOut(); last.current = ''; setMe(null); if (why) onNotice(why)
+    const { data } = await sb.auth.getSession(); const uid = data.session?.user.id
+    await sb.auth.signOut().catch(() => {}); if (uid) clearLocal(uid); last.current = ''; setMe(null); if (why) onNotice(why)
   }, [onNotice])
 
   // cierre de sesión por inactividad

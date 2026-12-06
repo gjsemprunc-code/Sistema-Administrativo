@@ -40,7 +40,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {co.rif}<br />{co.address}</div><hr />
       {docTitle} {fd?.folio ? 'Nº ' + fd.folio : s.number}<br />{fd && <>Venta {s.number}{fd.control_number ? ' · Control ' + fd.control_number : ''}<br /></>}{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${k.doc || ''}` : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />
       {items.map((i) => <div key={i.id}>{Number(i.qty)} x {i.name}{Number(i.tax_rate) || !Number(co.iva) ? '' : ' (E)'}{row(B(G(i, i.price)) + (Number(i.discount_pct) ? ` (-${Number(i.discount_pct)}%)` : ''), B(G(i, i.price * i.qty)))}</div>)}<hr />
-      {row(cl ? 'Neto' : 'Subtotal', B(s.subtotal))}{Number(s.discount) > 0 && row('Ahorro', B(s.discount))}{(Number(s.iva) > 0 || Number(co.iva) > 0) && row(`IVA ${Number(ivaP)}%`, B(s.iva))}{Number(s.igtf) > 0 && row('IGTF 3%', B(s.igtf))}
+      {row(cl ? 'Neto' : 'Subtotal', B(s.subtotal))}{Number(s.discount) > 0 && row('Ahorro', B(s.discount))}{(Number(s.iva) > 0 || Number(co.iva) > 0) && row(`IVA ${Number(ivaP)}%`, B(s.iva))}{Number(s.igtf) > 0 && row('IGTF', B(s.igtf))}
       <b>{row('TOTAL', B(grand))}</b>{!cl && <>Ref. {usd(grand)} · tasa {num(r)}</>}<hr />
       {pays.map((p) => <div key={p.id}>{M[p.method as Method].n} {fmtNative(Number(p.amount_native), p.method)}{p.reference ? ' ref ' + p.reference : ''}</div>)}
       {Number(s.change_amount) > 0 && <div>Vuelto {s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</div>}
@@ -56,7 +56,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       <table style={{ marginTop: 8 }}><tbody>
         {Number(s.discount) > 0 && <tr><td>Descuento aplicado</td><td className="r">−{B(s.discount)}</td>{!cl && <td className="r">−{usd(s.discount)}</td>}</tr>}
         <tr><td>{cl ? 'Neto' : 'Subtotal'}</td><td className="r">{B(s.subtotal)}</td>{Ref(s.subtotal)}</tr>{(Number(s.iva) > 0 || Number(co.iva) > 0) && <tr><td>IVA {Number(ivaP)}%</td><td className="r">{B(s.iva)}</td>{Ref(s.iva)}</tr>}
-        {Number(s.igtf) > 0 && <tr><td>IGTF 3% (pago en divisas)</td><td className="r">{B(s.igtf)}</td>{Ref(s.igtf)}</tr>}
+        {Number(s.igtf) > 0 && <tr><td>IGTF (pago en divisas)</td><td className="r">{B(s.igtf)}</td>{Ref(s.igtf)}</tr>}
         <tr><td><b>Total a pagar</b></td><td className="r"><b>{B(grand)}</b></td>{!cl && <td className="r"><b>{usd(grand)}</b></td>}</tr>
         {pays.map((p) => <tr key={p.id}><td>Pago: {M[p.method as Method].n}{p.reference && ' · ref. ' + p.reference}</td><td className="r" colSpan={cl ? 1 : 2}>{fmtNative(Number(p.amount_native), p.method)}</td></tr>)}
         {Number(s.change_amount) > 0 && <tr><td>Vuelto</td><td className="r" colSpan={cl ? 1 : 2}>{s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</td></tr>}</tbody></table>

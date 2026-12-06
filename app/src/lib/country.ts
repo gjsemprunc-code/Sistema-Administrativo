@@ -29,3 +29,8 @@ export const rutFormat = (rut: string) => { const s = rut.replace(/[^\dkK]/g, ''
   const body = s.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return body + '-' + s.slice(-1) }
 /** Revisa el documento del cliente según el país. Devuelve un aviso o ''. */
 export const docWarning = (doc: string) => (isCL() && doc.trim() && !rutOk(doc) ? 'El RUT no es válido: revisa el dígito verificador.' : '')
+
+/** Chile: en boletas sobre 135 UF el SII exige identificar al comprador con su RUT (Ley 21.713).
+ *  Valor de la UF aproximado (actualizar una vez al año); el aviso lo dice como monto aproximado. */
+export const UF_APROX_CLP = 40000
+export const BOLETA_RUT_CENTS = 135 * UF_APROX_CLP * 100

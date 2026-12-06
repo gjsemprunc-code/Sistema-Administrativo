@@ -4,7 +4,7 @@ import { useSession } from '../../lib/session'
 import { usd, bs, ftime } from '../../lib/format'
 import { productImgUrl } from '../../lib/logo'
 import { isCL, cfg, grossOf, docWarning } from '../../lib/country'
-import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, type Pay } from '../../lib/pos'
+import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, igtfPct, type Pay } from '../../lib/pos'
 import { isNetErr, saveCache, loadCache, enqueue, useSync, type Pending } from '../../lib/offline'
 import OfflineReceipt from './OfflineReceipt'
 import { useToast, Loading, Modal, Field } from '../../ui/kit'
@@ -126,7 +126,7 @@ export default function Vender() {
         }
         if (payments.some((x) => x.method === 'credito')) throw new Error('Las ventas a crédito requieren conexión a internet')
         // sin conexión: guardar en el equipo y mostrar comprobante provisional
-        let pays: Pay[] = []; payments.forEach((x) => { pays = [...pays, addPay(pays, c.total, x.method, x.amount_native, co.rate, co.igtf, x.reference)] })
+        let pays: Pay[] = []; payments.forEach((x) => { pays = [...pays, addPay(pays, c.total, x.method, x.amount_native, co.rate, igtfPct(co), x.reference)] })
         const p: Pending = { client_ref: payload.client_ref, payload, created_at: payload.created_at, preview: { customer: customer?.name || null, rate: co.rate, changeCur,
           items: lines.map((l) => { const pr = prods.get(l.product_id)!; return { name: pr.name, qty: l.qty, price: lineNet(pr, list, l.discount, sd), taxable: pr.taxable } }),
           sub: c.sub, iva: c.iva, total: c.total, desc: c.desc, igtf: pays.reduce((a, x) => a + x.igtf, 0), change: pays.reduce((a, x) => a + x.base, 0) - c.total, pays: payments } }

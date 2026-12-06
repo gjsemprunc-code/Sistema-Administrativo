@@ -29,6 +29,17 @@ const persist = () => { if (!uidNow) return; write(K(uidNow, 'queue'), state.pen
 export function bindUser(uid: string) {
   uidNow = uid; state.pending = read(K(uid, 'queue'), []); state.failed = read(K(uid, 'failed'), []); emit(); if (state.pending.length) setTimeout(syncNow, 500)
 }
+/** Al cerrar sesión: borra la copia local (catálogo, perfil) de ese usuario. Las ventas sin enviar se conservan
+ *  y se envían la próxima vez que ese usuario entre. */
+export function clearLocal(uid: string) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i) || ''
+      if ((k.startsWith('cc:cache:') && k.endsWith(':' + uid)) || k === 'cc:me:' + uid) localStorage.removeItem(k)
+    }
+  } catch { /* sin acceso al almacenamiento */ }
+  if (uidNow === uid) { uidNow = ''; state.pending = []; state.failed = []; emit() }
+}
 export function enqueue(p: Pending) { state.pending = [...state.pending, p]; persist(); emit() }
 export function discardFailed(ref: string) { state.failed = state.failed.filter((x) => x.client_ref !== ref); persist(); emit() }
 export function retryFailed(ref: string) { const f = state.failed.find((x) => x.client_ref === ref); if (!f) return; state.failed = state.failed.filter((x) => x !== f); state.pending = [...state.pending, { ...f, error: undefined }]; persist(); emit(); syncNow() }

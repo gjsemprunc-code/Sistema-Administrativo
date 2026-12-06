@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useSession } from '../../lib/session'
 import { usd, bs, num } from '../../lib/format'
-import { methods, M, needRef, curWord, FX, addPay, suggest, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
-import { isCL, rutOk } from '../../lib/country'
+import { methods, M, needRef, curWord, FX, addPay, suggest, igtfPct, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
+import { isCL, rutOk, BOLETA_RUT_CENTS } from '../../lib/country'
 import { Modal, useToast } from '../../ui/kit'
 import { facturaFalta } from '../../ui/FiscalFields'
 
@@ -13,8 +13,8 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
   const [pays, setPays] = useState<Pay[]>([]); const [m, setM] = useState<Method>('usd'); const [vcur, setVcur] = useState<'USD' | 'VES'>('USD'); const [busy, setBusy] = useState(false)
   const paid = pays.reduce((a, p) => a + p.base, 0), rem = total - paid, igtf = pays.reduce((a, p) => a + p.igtf, 0)
-  const [amt, setAmt] = useState(() => suggest(total, 'usd', co.rate, co.igtf)); const [ref, setRef] = useState('')
-  const pickM = (k: Method) => { setM(k); setAmt(suggest(rem, k, co.rate, co.igtf)); setRef('') }
+  const [amt, setAmt] = useState(() => suggest(total, 'usd', co.rate, igtfPct(co))); const [ref, setRef] = useState('')
+  const pickM = (k: Method) => { setM(k); setAmt(suggest(rem, k, co.rate, igtfPct(co))); setRef('') }
   const fiscalOn = !!co.fiscal_provider
   const [docType, setDocType] = useState<'nota' | 'boleta' | 'factura'>(!fiscalOn ? 'nota' : isCL() ? 'boleta' : 'factura')
   const fx = co.igtf && FX.includes(m)
@@ -24,16 +24,17 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
     if (m === 'credito') {
       if (offline) return toast('Las ventas a crédito requieren conexión a internet')
       if (!customer) return toast('Para vender a crédito selecciona un cliente')
-      const p = addPay(pays, total, m, v, co.rate, co.igtf)
+      const p = addPay(pays, total, m, v, co.rate, igtfPct(co))
       const disp = customer.credit_limit - balance - pays.filter((x) => x.method === 'credito').reduce((a, x) => a + x.base, 0)
       if (customer.credit_limit > 0 && p.base > disp) return toast(`Supera el límite de crédito de ${customer.name}. Disponible: ${usd(Math.max(0, disp))}`)
     }
-    const p = addPay(pays, total, m, v, co.rate, co.igtf, ref.trim() || undefined); const next = [...pays, p]; setPays(next)
-    const r2 = total - next.reduce((a, x) => a + x.base, 0); setAmt(suggest(r2, m, co.rate, co.igtf)); setRef('')
+    const p = addPay(pays, total, m, v, co.rate, igtfPct(co), ref.trim() || undefined); const next = [...pays, p]; setPays(next)
+    const r2 = total - next.reduce((a, x) => a + x.base, 0); setAmt(suggest(r2, m, co.rate, igtfPct(co))); setRef('')
   }
   const confirm = async () => {
     setBusy(true)
     if (docType === 'factura' && isCL() && facturaFalta(customer, rutOk)) { toast(facturaFalta(customer, rutOk)); setBusy(false); return }
+    if (docType === 'boleta' && isCL() && total >= BOLETA_RUT_CENTS && !(customer?.doc && rutOk(customer.doc))) { toast('Boleta sobre 135 UF: selecciona el cliente con su RUT'); setBusy(false); return }
     try { await onPaid(pays.map((p) => ({ method: p.method, amount_native: p.amount_native, reference: p.reference })), vcur, docType) }
     catch (e: any) { toast(e.message); setBusy(false) }
   }
@@ -41,12 +42,13 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
     {isCL() ? <div className="kpi hi"><small>Total a pagar</small><span className="num">{usd(total)}</span><em>{Number(co.iva) > 0 ? 'IVA incluido' : 'Total'}</em></div>
       : <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>}
     {fiscalOn && (isCL() ? <div className="doc-pick"><span className="sub">Documento</span><button className={'chip' + (docType === 'boleta' ? ' on' : '')} onClick={() => setDocType('boleta')}>Boleta</button><button className={'chip' + (docType === 'factura' ? ' on' : '')} onClick={() => setDocType('factura')}>Factura</button>
-        {docType === 'factura' && facturaFalta(customer, rutOk) && <span className="note" style={{ color: 'var(--red)' }}>{facturaFalta(customer, rutOk)}</span>}</div>
+        {docType === 'factura' && facturaFalta(customer, rutOk) && <span className="note" style={{ color: 'var(--red)' }}>{facturaFalta(customer, rutOk)}</span>}
+        {docType === 'boleta' && total >= BOLETA_RUT_CENTS && !(customer?.doc && rutOk(customer.doc)) && <span className="note" style={{ color: 'var(--red)' }}>Boleta sobre 135 UF (unos {usd(BOLETA_RUT_CENTS)}): el SII exige el RUT del comprador. Selecciona o crea el cliente con su RUT.</span>}</div>
       : <p className="note" style={{ margin: 0 }}>Se emitirá <b>factura</b>{customer ? ' a ' + customer.name : ' a consumidor final'}.</p>)}
     <div className="pms">{methods().map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
     {offline && <p className="pstat due">Sin conexión: la venta se guardará en el equipo y se enviará al volver internet. Las ventas a crédito no están disponibles.</p>}
-    {fx && <p className="note">Pago en divisas: se suma el IGTF de 3% sobre lo que se aplica a la cuenta (no sobre el vuelto).</p>}
+    {fx && <p className="note">Pago en divisas: se suma el IGTF de {String(igtfPct(co)).replace('.', ',')}% sobre lo que se aplica a la cuenta (no sobre el vuelto).</p>}
     <div className="fgrid" style={{ alignItems: 'end' }}>
       <div className="field"><label htmlFor="pamt">Monto en {curWord(m)}{fx ? ' (incluye IGTF)' : ''}</label><input id="pamt" type="number" step={isCL() ? 1 : 0.01} min={0} inputMode={isCL() ? 'numeric' : 'decimal'} value={amt} onChange={(e) => setAmt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} /></div>
       {(needRef(m) || (isCL() && m === 'pm')) && <div className="field"><label htmlFor="pref">Referencia {isCL() ? '(opcional)' : m === 'pos' ? '(lote o aprobación)' : '(últimos 6 dígitos)'}</label><input id="pref" inputMode="numeric" maxLength={12} value={ref} onChange={(e) => setRef(e.target.value)} /></div>}

@@ -40,19 +40,21 @@ export function cartCalc(lines: Line[], prods: Map<string, Product>, list: strin
 }
 
 /** Mismo cálculo de pago que el servidor: IGTF solo sobre lo aplicado a la cuenta, crédito sin vuelto. */
-export function addPay(pays: Pay[], total: number, method: Method, native: number, rate: number, igtfOn: boolean, reference?: string): Pay {
+/** Porcentaje de IGTF que aplica el comercio (0 si no lo cobra). */
+export const igtfPct = (co: { igtf: boolean; igtf_rate?: number | string | null }) => (co.igtf ? Number(co.igtf_rate ?? 3) : 0)
+export function addPay(pays: Pay[], total: number, method: Method, native: number, rate: number, igtfP: number, reference?: string): Pay {
   const paid = pays.reduce((a, p) => a + p.base, 0), rem = total - paid
   let usd = M[method].cur === 'USD' ? Math.round(native * 100) : Math.round(native / rate * 100), base = usd, igtf = 0
   if (method === 'credito') { usd = base = Math.min(usd, Math.max(rem, 0)); native = usd / 100 }
   else {
-    if (igtfOn && FX.includes(method)) { const applied = Math.max(0, Math.min(rem, Math.round(usd / 1.03))); igtf = Math.round(applied * 0.03); base = usd - igtf }
+    if (igtfP > 0 && FX.includes(method)) { const applied = Math.max(0, Math.min(rem, Math.round(usd / (1 + igtfP / 100)))); igtf = Math.round(applied * igtfP / 100); base = usd - igtf }
     if (rem > 0 && Math.abs(base - rem) <= 1) base = rem
   }
   return { method, amount_native: Math.round(native * 100) / 100, reference, usd, base, igtf }
 }
-export const suggest = (rem: number, method: Method, rate: number, igtfOn: boolean) => {
+export const suggest = (rem: number, method: Method, rate: number, igtfP: number) => {
   if (rem <= 0) return ''
-  const c = igtfOn && FX.includes(method) ? Math.round(rem * 1.03) : rem
+  const c = igtfP > 0 && FX.includes(method) ? Math.round(rem * (1 + igtfP / 100)) : rem
   if (isCL()) return String(Math.round(c / 100))
   return (M[method].cur === 'USD' ? c / 100 : c / 100 * rate).toFixed(2)
 }
