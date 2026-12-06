@@ -216,11 +216,21 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
     catch (e: any) { toast(e.message) } }
   const plantilla = () => downloadXlsx('Plantilla productos', ['Código', 'Nombre', 'Categoría', 'Costo $', 'Precio detal $' + (isCL() ? ' (con IVA)' : ''), 'Existencia', 'IVA (vacío = gravado, o escribe exento)', '% ganancia (opcional, si no pones precio)'], [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24, '', ''], ['2002', 'Harina de maíz 1 kg', 'Víveres', 1.1, '', 18, 'exento', 30]], [10, 30, 16, 10, 14, 11, 22, 22]).catch((e) => toast(e.message))
   return <Modal title="Importar lista de productos" onClose={onClose} wide>
+    <div id="imp-aviso" role="note" style={{ border: '1.5px solid var(--warn, #b7791f)', borderRadius: 10, padding: '10px 12px', background: 'color-mix(in srgb, var(--warn, #b7791f) 9%, transparent)' }}>
+      <b>Antes de importar, revisa los montos en tu Excel</b>
+      {isCL() ? <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+        <li>Escribe los montos <b>sin punto</b>: <code>1290</code>, no <code>1.290</code>.</li>
+        <li>O pon las celdas de costo y precio en formato <b>"Número sin decimales"</b>.</li>
+        <li>Si tu Excel usa el punto como decimal, al escribir 1.290 guarda 1,29 y el precio queda mal.</li></ul>
+        : <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+        <li>Escribe los montos <b>sin separador de miles</b>: <code>1250,50</code> o <code>1250.50</code>, no <code>1.250,50</code>.</li>
+        <li>O pon las celdas de costo y precio en formato <b>"Número con 2 decimales"</b>.</li></ul>}
+      <small className="sub">En la vista previa verás cada monto como lo leyó el sistema: confírmalo antes de presionar Importar.</small></div>
     <div className="panel" style={{ background: 'var(--zone)', border: 0, margin: 0 }}><b>Opción 1: adjuntar un archivo</b> (Excel .xlsx o CSV)
       <div className="tools" style={{ marginTop: 8 }}><label className="btn ghost" style={{ cursor: 'pointer' }}>Elegir archivo…<input type="file" accept=".xlsx,.csv,.txt,.tsv" hidden aria-label="Archivo de productos" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = '' }} /></label>
         <button type="button" className="link" onClick={plantilla}>Descargar plantilla de Excel</button></div></div>
     <p style={{ margin: 0 }}><b>Opción 2: pegar</b> desde Excel estas columnas (separadas por punto y coma o tabulación):</p><p className="cred" style={{ margin: 0 }}><code>código; nombre; categoría; costo; precio detal; existencia; IVA (opcional: exento); % ganancia (opcional)</code></p>
-    <div className="field"><label htmlFor="imp-t">Lista</label><textarea id="imp-t" rows={8} value={t} onChange={(e) => setT(e.target.value)} placeholder={'2001;Galletas surtidas;Víveres;0,80;1,20;24\n2002;Jugo 1 L;Bebidas;1,10;1,60;18'} /></div>
+    <div className="field"><label htmlFor="imp-t">Lista</label><textarea id="imp-t" rows={8} value={t} onChange={(e) => setT(e.target.value)} placeholder={isCL() ? '2001;Galletas surtidas;Víveres;850;1290;24\n2002;Jugo 1 L;Bebidas;1100;1590;18' : '2001;Galletas surtidas;Víveres;0,80;1,20;24\n2002;Jugo 1 L;Bebidas;1,10;1,60;18'} /></div>
     {prev.length > 0 && <ImportPreview rows={prev} iva={iva} />}
     <p className="note">Si la fila trae costo y precio, se muestra el % de ganancia que resulta. Si trae costo y % pero no precio, el precio detal se calcula solo. Si el código ya existe se actualizan costo, precio detal, existencia (queda en movimientos) y el IVA si viene la columna. Si la columna IVA está vacía, el producto queda gravado. Filas repetidas o sin precio se omiten.</p>
     <button className="btn big" onClick={run} disabled={busy || !t.trim()}>{busy ? 'Importando…' : 'Importar'}</button></Modal>
