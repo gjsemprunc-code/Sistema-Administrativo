@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, fdate } from '../../lib/format'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
-import { cfg } from '../../lib/country'
+import { cfg, docWarning } from '../../lib/country'
 
 async function load() {
   const [pu, su, pr, co] = await Promise.all([
@@ -81,13 +81,13 @@ function ViewPurchase({ p, supplier, onClose, onDone }: { p: any; supplier: stri
 
 function SupplierModal({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const toast = useToast(); const [f, setF] = useState({ name: s?.name || '', rif: s?.rif || '', phone: s?.phone || '' }); const [busy, setBusy] = useState(false)
-  const save = async () => { if (!f.name.trim()) return toast('Escribe el nombre'); setBusy(true)
+  const save = async () => { if (!f.name.trim()) return toast('Escribe el nombre'); if (docWarning(f.rif)) return toast(docWarning(f.rif)); setBusy(true)
     const row = { name: f.name.trim(), rif: f.rif.trim() || null, phone: f.phone.trim() || null }
     const r = s ? await sb.from('suppliers').update(row).eq('id', s.id) : await sb.from('suppliers').insert({ ...row, company_id: me!.company!.id })
     setBusy(false); if (r.error) return toast(r.error.message); toast(s ? 'Proveedor actualizado' : 'Proveedor guardado'); onDone() }
   return <Modal title={s ? 'Editar proveedor' : 'Nuevo proveedor'} onClose={onClose}><div className="fgrid">
     <Field label="Nombre o razón social" id="ns-n"><input id="ns-n" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-    <Field label={cfg().idShort} id="ns-r"><input id="ns-r" maxLength={20} value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
+    <Field label={cfg().idShort} id="ns-r"><input id="ns-r" maxLength={20} placeholder={cfg().idPlaceholder} value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} />{docWarning(f.rif) && <span className="note" style={{ color: 'var(--red)' }}>{docWarning(f.rif)}</span>}</Field>
     <Field label="Teléfono" id="ns-p"><input id="ns-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field></div>
     <button className="btn big" onClick={save} disabled={busy}>Guardar proveedor</button></Modal>
 }

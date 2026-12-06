@@ -155,7 +155,7 @@ function NewCustomer({ doc, onClose, onDone }: { doc: string; onClose: () => voi
   const { me } = useSession(); const looksDoc = /\d{5,}/.test(doc)
   const [f, setF] = useState({ name: looksDoc ? '' : doc, doc: looksDoc ? doc : '', phone: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal())
   const save = async () => {
-    if (!f.name.trim()) return setErr('Escribe el nombre'); setBusy(true)
+    if (!f.name.trim()) return setErr('Escribe el nombre'); if (docWarning(f.doc)) return setErr(docWarning(f.doc)); setBusy(true)
     const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }).select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').single()
     setBusy(false); if (error) return setErr(/duplicate|unique/i.test(error.message) ? 'Ya existe un cliente con ese ' + cfg().idLabel : error.message)
     onDone(data as Customer)

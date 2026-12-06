@@ -77,6 +77,7 @@ function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onC
   const [f, setF] = useState({ name: k?.name || '', doc: k?.doc || '', phone: k?.phone || '', list: k?.price_list || 'detal', limit: k?.credit_limit ? (k.credit_limit / 100).toFixed(2) : '' }); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal(k as any))
   const save = async () => {
     if (!f.name.trim()) return toast('Escribe el nombre')
+    if (docWarning(f.doc)) return toast(docWarning(f.doc))   // Chile: un RUT mal escrito no sirve para boleta nominativa ni factura
     const d = f.doc.replace(/\W/g, '').toUpperCase(); const dup = d && all.find((x) => x.id !== k?.id && (x.doc || '').replace(/\W/g, '').toUpperCase() === d)
     if (dup) return toast('Ya existe un cliente con ese ' + cfg().idLabel + ': ' + dup.name)
     const lim = Math.round((parseFloat(f.limit) || 0) * 100); if (lim < 0) return toast('El límite no puede ser negativo')
