@@ -9,9 +9,9 @@ function save(blob: Blob, name: string) {
 }
 
 /** Descarga una hoja de Excel real (.xlsx) con encabezado en negrita y fijo. */
-export async function downloadXlsx(name: string, header: string[], rows: Cell[][], widths: number[] = []) {
+export async function downloadXlsx(name: string, header: string[], rows: Cell[][], widths: number[] = [], formats: (string | undefined)[] = []) {
   const { default: write } = await import('write-excel-file/universal')
-  const data: any[] = [header.map((v) => ({ value: v, fontWeight: 'bold' })), ...rows.map((r) => r.map((v) => (v === null || v === undefined || v === '' ? null : { value: v })))]
+  const data: any[] = [header.map((v) => ({ value: v, fontWeight: 'bold', wrap: true })), ...rows.map((r) => r.map((v, i) => (v === null || v === undefined || v === '' ? (formats[i] ? { type: Number, value: null, format: formats[i] } : null) : typeof v === 'number' && formats[i] ? { value: v, format: formats[i] } : { value: v })))]
   const blob = await write(data, { columns: header.map((h, i) => ({ width: widths[i] || Math.max(10, h.length + 2) })), stickyRowsCount: 1 } as any).toBlob()
   save(blob, fileName(name) + '.xlsx')
 }

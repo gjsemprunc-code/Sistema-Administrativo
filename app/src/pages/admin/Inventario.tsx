@@ -56,9 +56,9 @@ export default function Inventario() {
     const lists = co.price_lists
     try {
       await downloadXlsx(`Inventario ${co.name} ${new Date().toISOString().slice(0, 10)}`,
-        ['Código', 'Código de barras', 'Producto', 'Categoría', 'Existencia', 'Mínimo', 'Costo $', ...lists.map((l) => 'Precio ' + l.name + (isCL() ? ' $ (con IVA)' : ' $')), 'IVA', 'Estado'],
-        rows.map((p) => [p.code, p.barcode || '', p.name, p.category, Number(p.stock), Number(p.min_stock), (p.cost || 0) / 100, ...lists.map((l) => p.prices[l.key] != null ? grossOf(p.prices[l.key], p.taxable, Number(co.iva)) / 100 : null), p.taxable ? co.iva + '%' : 'Exento', p.active ? 'Activo' : 'Inactivo']),
-        [12, 16, 34, 16, 11, 9, 10, ...lists.map(() => 13), 9, 10])
+        ['Código', 'Código de barras', 'Producto', 'Categoría', 'Existencia', 'Mínimo', 'Costo $', ...lists.map((l) => 'Precio ' + l.name + (isCL() ? ' $ (con IVA)' : ' $')), '% ganancia detal', 'IVA', 'Estado'],
+        rows.map((p) => [p.code, p.barcode || '', p.name, p.category, Number(p.stock), Number(p.min_stock), (p.cost || 0) / 100, ...lists.map((l) => p.prices[l.key] != null ? grossOf(p.prices[l.key], p.taxable, Number(co.iva)) / 100 : null), (() => { const m = markupOf(p.prices.detal || 0, p.cost || 0); return m == null ? null : Math.round(m * 10) / 10 })(), p.taxable ? co.iva + '%' : 'Exento', p.active ? 'Activo' : 'Inactivo']),
+        [12, 16, 34, 16, 11, 9, 10, ...lists.map(() => 13), 12, 9, 10])
       await audit(co.id, `Exportó el inventario a Excel (${rows.length} productos)`); toast('Descargando inventario en Excel')
     } catch (e: any) { toast('No se pudo exportar: ' + (e.message || e)) }
   }
@@ -214,7 +214,13 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
     try { const rows = (await readTable(f)).filter((r) => r.some((x) => x)); const body = rows.filter((r, i) => !(i === 0 && /c[oó]digo|nombre|producto/i.test(r.join(' '))))
       if (!body.length) return toast('El archivo no tiene filas'); setT(body.map((r) => r.slice(0, 8).map((x) => x.replace(/[;\n]/g, ' ')).join(';')).join('\n')); toast(`${body.length} filas leídas de ${f.name}. Revísalas y presiona Importar.`) }
     catch (e: any) { toast(e.message) } }
-  const plantilla = () => downloadXlsx('Plantilla productos', ['Código', 'Nombre', 'Categoría', 'Costo $', 'Precio detal $' + (isCL() ? ' (con IVA)' : ''), 'Existencia', 'IVA (vacío = gravado, o escribe exento)', '% ganancia (opcional, si no pones precio)'], [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24, '', ''], ['2002', 'Harina de maíz 1 kg', 'Víveres', 1.1, '', 18, 'exento', 30]], [10, 30, 16, 10, 14, 11, 22, 22]).catch((e) => toast(e.message))
+  // Montos sin separador de miles (Chile: pesos enteros) para que Excel no confunda 1.290 con 1,29.
+  const plantilla = () => { const m = isCL() ? '0' : '0.00', blank = Array.from({ length: 300 }, () => Array(8).fill(''))
+    downloadXlsx('Plantilla productos',
+      ['Código', 'Nombre', 'Categoría', isCL() ? 'Costo neto $ (sin punto)' : 'Costo $', isCL() ? 'Precio detal $ con IVA (sin punto)' : 'Precio detal $', 'Existencia', 'IVA (vacío = gravado, o escribe exento)', '% ganancia (si dejas el precio vacío, se calcula con este %)'],
+      (isCL() ? [['2001', 'Galletas surtidas', 'Abarrotes', 850, 1290, 24, '', ''], ['2002', 'Arroz grado 2 1 kg', 'Abarrotes', 900, '', 18, '', 30], ['2003', 'Fideos espirales', 'Abarrotes', 550, '', 30, 'exento', 45]]
+        : [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24, '', ''], ['2002', 'Harina de maíz 1 kg', 'Víveres', 1.1, '', 18, 'exento', 30], ['2003', 'Arroz 1 kg', 'Víveres', 1.25, '', 20, '', 35]]).concat(blank),
+      [10, 30, 16, 14, 18, 11, 22, 26], [undefined, undefined, undefined, m, m, '0', undefined, '0.0']).catch((e) => toast(e.message)) }
   return <Modal title="Importar lista de productos" onClose={onClose} wide>
     <div id="imp-aviso" role="note" style={{ border: '1.5px solid var(--warn, #b7791f)', borderRadius: 10, padding: '10px 12px', background: 'color-mix(in srgb, var(--warn, #b7791f) 9%, transparent)' }}>
       <b>Antes de importar, revisa los montos en tu Excel</b>
