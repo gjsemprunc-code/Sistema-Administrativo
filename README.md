@@ -12,7 +12,7 @@ Desarrollado por Services Technology · ServTec GS.
 - `demo/` — demo funcional en un solo archivo HTML (`demo/caja-clara.html`), su código fuente (`demo/src`) y las pruebas automáticas (`demo/pruebas`).
 
 ## Estado
-Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 24 migraciones.
+Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 25 migraciones.
 
 **Base del sistema**
 - [x] 001–004: estructura, seguridad por comercio, plataforma, caja y ventas (todo el dinero se calcula en el servidor), devoluciones, abonos, compras, gastos, inventario y conciliación.
@@ -40,7 +40,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 - [x] 022: contingencia (reintentos con espera creciente, simulación de caída), timbre o QR en el documento, envío por correo y WhatsApp, reporte de documentos fiscales.
 - [ ] Conector real: imprenta digital autorizada (Venezuela) y proveedor de boleta electrónica del SII (Chile).
 
-**Pruebas**: `supabase/tests/` tiene 16 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor e IGTF). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
+**Pruebas**: `supabase/tests/` tiene 17 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF y eliminación de productos). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
 
 ## Pruebas de extremo a extremo de la aplicación
 `app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30), `admin-gestion` (39), `sin-conexion` (17) y `sin-conexion-rechazo` (4). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).

@@ -18,16 +18,39 @@ async function load(admin: boolean) {
   return list
 }
 const cents = (v: string) => Math.round((parseFloat(String(v).replace(',', '.')) || 0) * 100)
+/** % de ganancia sobre el costo (ambos netos, en centavos). Nulo si no se puede calcular. */
+const markupOf = (netPrice: number, cost: number) => (cost > 0 && netPrice > 0 ? (netPrice / cost - 1) * 100 : null)
+const pct1 = (x: number) => String(Math.round(x * 10) / 10)
+/** Precio de venta (como se escribe en pantalla: con IVA en Chile) a partir del costo y el % de ganancia. */
+const priceFrom = (cost: number, pct: number, taxable: boolean, iva: number) => {
+  let g = grossOf(Math.round(cost * (1 + pct / 100)), taxable, iva); if (isCL()) g = Math.round(g / 100) * 100
+  return (g / 100).toFixed(isCL() ? 0 : 2)
+}
 
 export default function Inventario() {
   const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'; const toast = useToast()
   const { data, error, reload } = useLoad(() => load(admin), [])
   const [q, setQ] = useState(''); const [f, setF] = useState('todos'); const [edit, setEdit] = useState<P | 'new' | null>(null); const [adj, setAdj] = useState<P | null>(null)
   const [moves, setMoves] = useState(false); const [imp, setImp] = useState(false); const [pdf, setPdf] = useState(false)
+  const [sel, setSel] = useState<Set<string>>(new Set()); const [busyDel, setBusyDel] = useState(false)
   if (!data) return <Loading error={error} />
   const act = data.filter((p) => p.active), low = act.filter((p) => Number(p.stock) <= Number(p.min_stock))
   const ql = q.toLowerCase().trim()
   const list = data.filter((p) => (f === 'inactivos' ? !p.active : p.active) && (f !== 'bajo' || Number(p.stock) <= Number(p.min_stock)) && (!ql || `${p.name} ${p.code} ${p.barcode || ''} ${p.category}`.toLowerCase().includes(ql)))
+  const picked = list.filter((p) => sel.has(p.id)), allOn = list.length > 0 && picked.length === list.length
+  const pick = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const del = async (rows: P[]) => {
+    if (!rows.length || busyDel) return
+    const what = rows.length === 1 ? `el producto "${rows[0].name}"` : `${rows.length} productos`
+    if (!window.confirm(`¿Eliminar ${what}? Esta acción no se puede deshacer.\n\nLos que ya tengan ventas, compras o devoluciones no se borran: se desactivan para no dañar esos documentos.`)) return
+    setBusyDel(true)
+    try {
+      const r = await rpc<{ deleted: number; deactivated: number; images: string[] }>('delete_products', { p_ids: rows.map((p) => p.id) })
+      if (r.images?.length) await sb.storage.from('productos').remove(r.images).catch(() => {})
+      toast([r.deleted ? `${r.deleted} eliminado${r.deleted === 1 ? '' : 's'}` : '', r.deactivated ? `${r.deactivated} desactivado${r.deactivated === 1 ? '' : 's'} porque ya tiene${r.deactivated === 1 ? '' : 'n'} ventas o compras` : ''].filter(Boolean).join(' · ') || 'No había nada que eliminar')
+      setSel(new Set()); reload()
+    } catch (e: any) { toast(e.message) } finally { setBusyDel(false) }
+  }
   const toggle = async (p: P) => { const { error } = await sb.from('products').update({ active: !p.active }).eq('id', p.id); if (error) return toast(error.message); toast(p.active ? 'Producto desactivado: ya no aparece en la venta' : 'Producto activado'); reload() }
   const exportXlsx = async (rows: P[]) => {
     const lists = co.price_lists
@@ -48,13 +71,14 @@ export default function Inventario() {
       <div className="chips"><button className={'chip' + (f === 'todos' ? ' on' : '')} onClick={() => setF('todos')}>Todos</button><button className={'chip' + (f === 'bajo' ? ' on' : '')} onClick={() => setF('bajo')}>Por agotarse ({low.length})</button>
         {admin && <button className={'chip' + (f === 'inactivos' ? ' on' : '')} onClick={() => setF('inactivos')}>Inactivos ({data.length - act.length})</button>}</div>
       {admin && <><button className="btn" onClick={() => setEdit('new')}>+ Producto</button><button className="btn ghost" onClick={() => setImp(true)}>Importar lista</button><button className="btn ghost" onClick={() => setMoves(true)}>Movimientos</button>
-        <button className="btn ghost" onClick={() => exportXlsx(list)} disabled={!list.length}>Exportar Excel</button><button className="btn ghost" onClick={() => setPdf(true)} disabled={!list.length}>PDF / Imprimir</button></>}</div>
-    <div className="scroll"><table><thead><tr><th>Código</th><th>Producto</th><th className="hide-s">Categoría</th><th className="r">Existencia</th>{admin && <th className="r">Costo</th>}<th className="r">Precio detal</th><th className="r hide-s">IVA</th>{admin && <th />}</tr></thead><tbody>
-      {list.map((p) => <tr key={p.id}><td className="sub">{p.code}{p.barcode && <><br />{p.barcode}</>}</td><td><span className="prodcell">{p.image_path ? <img className="thumb sm" src={productImgUrl(p.image_path)} alt="" loading="lazy" /> : <span className="thumb sm empty" />}<b>{p.name}</b></span></td><td className="hide-s sub">{p.category}</td>
+        <button className="btn ghost" onClick={() => exportXlsx(list)} disabled={!list.length}>Exportar Excel</button><button className="btn ghost" onClick={() => setPdf(true)} disabled={!list.length}>PDF / Imprimir</button>
+        {picked.length > 0 && <button className="btn red" onClick={() => del(picked)} disabled={busyDel}>{busyDel ? 'Eliminando…' : `Eliminar seleccionados (${picked.length})`}</button>}</>}</div>
+    <div className="scroll"><table><thead><tr>{admin && <th className="ck"><input type="checkbox" aria-label="Seleccionar todos" checked={allOn} disabled={!list.length} onChange={() => setSel(allOn ? new Set() : new Set(list.map((p) => p.id)))} /></th>}<th>Código</th><th>Producto</th><th className="hide-s">Categoría</th><th className="r">Existencia</th>{admin && <th className="r">Costo</th>}<th className="r">Precio detal</th><th className="r hide-s">IVA</th>{admin && <th />}</tr></thead><tbody>
+      {list.map((p) => <tr key={p.id} className={sel.has(p.id) ? 'sel' : undefined}>{admin && <td className="ck"><input type="checkbox" aria-label={'Seleccionar ' + p.name} checked={sel.has(p.id)} onChange={() => pick(p.id)} /></td>}<td className="sub">{p.code}{p.barcode && <><br />{p.barcode}</>}</td><td><span className="prodcell">{p.image_path ? <img className="thumb sm" src={productImgUrl(p.image_path)} alt="" loading="lazy" /> : <span className="thumb sm empty" />}<b>{p.name}</b></span></td><td className="hide-s sub">{p.category}</td>
         <td className="r">{Number(p.stock) <= Number(p.min_stock) ? <span className="badge red">{Number(p.stock)}</span> : Number(p.stock)}</td>{admin && <td className="r">{usd(p.cost || 0)}</td>}
         <td className="r">{usd(grossOf(p.prices.detal || 0, p.taxable, Number(co.iva)))}</td><td className="r hide-s sub">{!Number(co.iva) ? '—' : p.taxable ? co.iva + '%' : 'Exento'}</td>
-        {admin && <td className="r"><button className="btn sm ghost" onClick={() => setAdj(p)}>Ajustar</button> <button className="btn sm ghost" onClick={() => setEdit(p)}>Editar</button> <button className="btn sm ghost" onClick={() => toggle(p)}>{p.active ? 'Desactivar' : 'Activar'}</button></td>}</tr>)}
-      {!list.length && <tr><td colSpan={8} className="empty">{data.length ? 'No hay productos que coincidan.' : 'Aún no hay productos.' + (admin ? ' Agrega el primero o importa tu lista desde Excel.' : '')}</td></tr>}</tbody></table></div>
+        {admin && <td className="r"><button className="btn sm ghost" onClick={() => setAdj(p)}>Ajustar</button> <button className="btn sm ghost" onClick={() => setEdit(p)}>Editar</button> <button className="btn sm ghost" onClick={() => toggle(p)}>{p.active ? 'Desactivar' : 'Activar'}</button> <button className="btn sm ghost danger" onClick={() => del([p])} disabled={busyDel}>Eliminar</button></td>}</tr>)}
+      {!list.length && <tr><td colSpan={9} className="empty">{data.length ? 'No hay productos que coincidan.' : 'Aún no hay productos.' + (admin ? ' Agrega el primero o importa tu lista desde Excel.' : '')}</td></tr>}</tbody></table></div>
     {edit && <ProductModal p={edit === 'new' ? null : edit} all={data} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload() }} />}
     {adj && <AdjustModal p={adj} onClose={() => setAdj(null)} onDone={() => { setAdj(null); reload() }} />}
     {moves && <MovesModal onClose={() => setMoves(false)} />}
@@ -66,7 +90,14 @@ export default function Inventario() {
 function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const cats = [...new Set(all.map((x) => x.category))]
   const [f, setF] = useState({ code: p?.code || String(1000 + all.length), barcode: p?.barcode || '', name: p?.name || '', category: p?.category || cats[0] || 'General', taxable: p ? p.taxable : true,
-    cost: p ? ((p.cost || 0) / 100).toFixed(isCL() ? 0 : 2) : '', min: String(p?.min_stock ?? 5), stock: '0', prices: Object.fromEntries(co.price_lists.map((l) => [l.key, p?.prices[l.key] != null ? (grossOf(p.prices[l.key], p.taxable, Number(co.iva)) / 100).toFixed(isCL() ? 0 : 2) : ''])) as Record<string, string> })
+    cost: p ? ((p.cost || 0) / 100).toFixed(isCL() ? 0 : 2) : '', min: String(p?.min_stock ?? 5), stock: '0', prices: Object.fromEntries(co.price_lists.map((l) => [l.key, p?.prices[l.key] != null ? (grossOf(p.prices[l.key], p.taxable, Number(co.iva)) / 100).toFixed(isCL() ? 0 : 2) : ''])) as Record<string, string>,
+    margin: (() => { const m = p ? markupOf(p.prices.detal || 0, p.cost || 0) : null; return m == null ? '' : pct1(m) })() })
+  const iva = Number(co.iva)
+  type F = typeof f
+  // Lo último que escribieron (el % o el precio detal) manda: al cambiar el costo o el IVA se recalcula el otro.
+  const [lock, setLock] = useState<'margin' | 'price'>('price')
+  const withPrice = (n: F): F => { const c = cents(n.cost), m = parseFloat(n.margin.replace(',', '.')); return c > 0 && n.margin.trim() !== '' && m > -100 ? { ...n, prices: { ...n.prices, detal: priceFrom(c, m, n.taxable, iva) } } : n }
+  const withMargin = (n: F): F => { const m = markupOf(netOf(cents(n.prices.detal), n.taxable, iva), cents(n.cost)); return { ...n, margin: m == null ? '' : pct1(m) } }
   const [busy, setBusy] = useState(false); const [img, setImg] = useState<File | 'quitar' | null>(null)
   const preview = img instanceof File ? URL.createObjectURL(img) : img === 'quitar' ? '' : productImgUrl(p?.image_path)
   const save = async () => {
@@ -93,17 +124,19 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     <Field label="Código de barras (opcional)" id="ep-b"><input id="ep-b" inputMode="numeric" maxLength={20} placeholder="Escanéalo aquí" value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} /></Field>
     <Field label="Nombre" id="ep-n"><input id="ep-n" maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
     <Field label="Categoría" id="ep-k"><input id="ep-k" list="catlist" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /><datalist id="catlist">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
-    {Number(co.iva) > 0 ? <Field label="IVA" id="ep-t"><select id="ep-t" value={f.taxable ? '1' : '0'} onChange={(e) => setF({ ...f, taxable: e.target.value === '1' })}><option value="1">Gravado ({co.iva}%)</option><option value="0">Exento de IVA</option></select></Field>
+    {Number(co.iva) > 0 ? <Field label="IVA" id="ep-t"><select id="ep-t" value={f.taxable ? '1' : '0'} onChange={(e) => { const n = { ...f, taxable: e.target.value === '1' }; setF(lock === 'margin' ? withPrice(n) : withMargin(n)) }}><option value="1">Gravado ({co.iva}%)</option><option value="0">Exento de IVA</option></select></Field>
       : <Field label="IVA" id="ep-t"><input id="ep-t" disabled value="El comercio no cobra IVA" /></Field>}
-    <Field label={isCL() ? 'Costo neto ($)' : 'Costo ($)'} id="ep-co"><input id="ep-co" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
-    {co.price_lists.map((l) => <Field key={l.key} label={`Precio ${l.name} ($${isCL() ? ', con IVA' : ''})`} id={'ep-l-' + l.key}><input id={'ep-l-' + l.key} type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.prices[l.key]} onChange={(e) => setF({ ...f, prices: { ...f.prices, [l.key]: e.target.value } })} /></Field>)}
+    <Field label={isCL() ? 'Costo neto ($)' : 'Costo ($)'} id="ep-co"><input id="ep-co" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.cost} onChange={(e) => { const n = { ...f, cost: e.target.value }; setF(lock === 'margin' ? withPrice(n) : withMargin(n)) }} /></Field>
+    <Field label="% de ganancia" id="ep-mg"><input id="ep-mg" type="number" step="0.1" inputMode="decimal" placeholder={cents(f.cost) > 0 ? 'Ej.: 30' : 'Primero el costo'} value={f.margin} onChange={(e) => { setLock('margin'); setF(withPrice({ ...f, margin: e.target.value })) }} /></Field>
+    {co.price_lists.map((l) => <Field key={l.key} label={`Precio ${l.name} ($${isCL() ? ', con IVA' : ''})`} id={'ep-l-' + l.key}><input id={'ep-l-' + l.key} type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.prices[l.key]} onChange={(e) => { const n = { ...f, prices: { ...f.prices, [l.key]: e.target.value } }; if (l.key === 'detal') { setLock('price'); setF(withMargin(n)) } else setF(n) }} /></Field>)}
     {!p && <Field label="Existencia inicial" id="ep-s"><input id="ep-s" type="number" min={0} step="1" value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></Field>}
     <div className="field" style={{ gridColumn: '1/-1' }}><label>Foto del producto (opcional)</label><div className="logo-pick">
       <div className="lp-prev">{preview ? <img src={preview} alt="Foto del producto" /> : <span>Sin foto</span>}</div>
       <div className="tools" style={{ margin: 0 }}><label className="btn ghost" style={{ cursor: 'pointer' }}>{preview ? 'Cambiar foto' : 'Agregar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Foto del producto" onChange={(e) => { const x = e.target.files?.[0]; if (x) setImg(x); e.target.value = '' }} /></label>
         {preview && <button type="button" className="btn ghost" onClick={() => setImg(p?.image_path ? 'quitar' : null)}>Quitar foto</button>}</div></div></div>
     <Field label="Avisarme cuando queden" id="ep-m"><input id="ep-m" type="number" min={0} step="1" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} /></Field></div>
-    {cents(f.prices.detal) > 0 && (() => { const n = netOf(cents(f.prices.detal), f.taxable, Number(co.iva)); return <p className="note">Margen detal: {Math.round((n - cents(f.cost)) / n * 100)}%{isCL() ? ' (sobre el precio neto)' : ''}</p> })()}
+    {cents(f.prices.detal) > 0 && (() => { const n = netOf(cents(f.prices.detal), f.taxable, iva), c = cents(f.cost), m = markupOf(n, c)
+      return <p className="note" id="ep-gan">{m == null ? 'Escribe el costo y el % de ganancia para calcular el precio detal automáticamente.' : <>Ganancia por unidad: <b>{usd(n - c)}</b> · {pct1(m)}% sobre el costo · {Math.round((n - c) / n * 100)}% del precio de venta{isCL() ? ' (montos netos, sin IVA)' : ''}</>}</p> })()}
     <button className="btn big" onClick={save} disabled={busy}>Guardar producto</button></Modal>
 }
 
@@ -146,14 +179,25 @@ function PrintModal({ list, onClose }: { list: P[]; onClose: () => void }) {
 function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const [t, setT] = useState(''); const [busy, setBusy] = useState(false)
   const money = (s: string) => { let x = String(s).replace(/[^\d.,-]/g, ''); if (isCL() && /\.\d{3}(\D|$)/.test(x)) x = x.replace(/\./g, ''); if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.'); const v = Math.round(parseFloat(x) * 100); return v > 0 ? v : 0 }
-  const run = async () => {
-    const rows = t.split('\n').map((l) => l.split(/[;\t]/).map((x) => x.trim())).filter((r) => r.length >= 5 && r[1])
-    const seen = new Set<string>(); let n = 0, u = 0, skip = 0; setBusy(true)
-    for (const r of rows) {
-      const det = money(r[4]); if (!r[0] || seen.has(r[0]) || !det) { skip++; continue } seen.add(r[0])
-      const cost = money(r[3]), stock = Math.max(0, parseFloat(r[5]) || 0), ex = all.find((p) => p.code === r[0])
+  const iva = Number(co.iva)
+  /** Lee cada fila y calcula el % de ganancia (si trae precio) o el precio (si trae % y no precio). */
+  const parse = (txt: string) => { const seen = new Set<string>()
+    return txt.split('\n').map((l) => l.split(/[;\t]/).map((x) => x.trim())).filter((r) => r.length >= 4 && r[1]).map((r) => {
+      const cost = money(r[3]), ex = all.find((p) => p.code === r[0]), pctIn = parseFloat(String(r[7] || '').replace('%', '').replace(',', '.'))
       const ivaCol = (r[6] || '').trim().toLowerCase(), taxable = ivaCol ? !/^(e|ex|exento|no|0|0%|n)$/.test(ivaCol) : undefined
-      const netDet = netOf(det, taxable ?? ex?.taxable ?? true, Number(co.iva))   // Chile: la lista trae precios con IVA
+      const tax = taxable ?? ex?.taxable ?? true
+      let netDet = netOf(money(r[4]), tax, iva), fromPct = false   // Chile: la lista trae precios con IVA
+      if (!netDet && cost > 0 && pctIn > -100) { netDet = Math.round(cost * (1 + pctIn / 100)); if (isCL()) netDet = netOf(Math.round(grossOf(netDet, tax, iva) / 100) * 100, tax, iva); fromPct = true }
+      const why = !r[0] ? 'sin código' : seen.has(r[0]) ? 'código repetido' : !netDet ? 'sin precio ni %' : ''
+      if (r[0]) seen.add(r[0])
+      return { r, cost, ex, taxable, tax, netDet, fromPct, pct: markupOf(netDet, cost), why }
+    }) }
+  const prev = parse(t)
+  const run = async () => {
+    let n = 0, u = 0, skip = 0; setBusy(true)
+    for (const { r, cost, ex, taxable, netDet, why } of prev) {
+      if (why) { skip++; continue }
+      const stock = Math.max(0, parseFloat(r[5]) || 0)
       if (ex) { const { error } = await sb.from('products').update({ prices: { ...ex.prices, detal: netDet }, ...(cost ? { cost } : {}), ...(taxable !== undefined ? { taxable } : {}) }).eq('id', ex.id); if (error) { skip++; continue }
         if (stock !== Number(ex.stock)) await rpc('adjust_stock', { p_product: ex.id, p_mode: 'set', p_qty: stock, p_reason: 'Importación de lista' }).catch(() => {}); u++ }
       else { const { data, error } = await sb.from('products').insert({ company_id: co.id, code: r[0], name: r[1], category: r[2] || 'General', cost, prices: { detal: netDet, mayor: Math.round(netDet * 0.88) }, taxable: taxable ?? true, stock: 0, min_stock: 5 }).select('id').single()
@@ -164,15 +208,31 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
   }
   const fromFile = async (f?: File) => { if (!f) return
     try { const rows = (await readTable(f)).filter((r) => r.some((x) => x)); const body = rows.filter((r, i) => !(i === 0 && /c[oó]digo|nombre|producto/i.test(r.join(' '))))
-      if (!body.length) return toast('El archivo no tiene filas'); setT(body.map((r) => r.slice(0, 7).map((x) => x.replace(/[;\n]/g, ' ')).join(';')).join('\n')); toast(`${body.length} filas leídas de ${f.name}. Revísalas y presiona Importar.`) }
+      if (!body.length) return toast('El archivo no tiene filas'); setT(body.map((r) => r.slice(0, 8).map((x) => x.replace(/[;\n]/g, ' ')).join(';')).join('\n')); toast(`${body.length} filas leídas de ${f.name}. Revísalas y presiona Importar.`) }
     catch (e: any) { toast(e.message) } }
-  const plantilla = () => downloadXlsx('Plantilla productos', ['Código', 'Nombre', 'Categoría', 'Costo $', 'Precio detal $', 'Existencia', 'IVA (vacío = gravado, o escribe exento)'], [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24, ''], ['2002', 'Harina de maíz 1 kg', 'Víveres', 1.1, 1.6, 18, 'exento']], [10, 30, 16, 10, 14, 11, 22]).catch((e) => toast(e.message))
+  const plantilla = () => downloadXlsx('Plantilla productos', ['Código', 'Nombre', 'Categoría', 'Costo $', 'Precio detal $' + (isCL() ? ' (con IVA)' : ''), 'Existencia', 'IVA (vacío = gravado, o escribe exento)', '% ganancia (opcional, si no pones precio)'], [['2001', 'Galletas surtidas', 'Víveres', 0.8, 1.2, 24, '', ''], ['2002', 'Harina de maíz 1 kg', 'Víveres', 1.1, '', 18, 'exento', 30]], [10, 30, 16, 10, 14, 11, 22, 22]).catch((e) => toast(e.message))
   return <Modal title="Importar lista de productos" onClose={onClose} wide>
     <div className="panel" style={{ background: 'var(--zone)', border: 0, margin: 0 }}><b>Opción 1: adjuntar un archivo</b> (Excel .xlsx o CSV)
       <div className="tools" style={{ marginTop: 8 }}><label className="btn ghost" style={{ cursor: 'pointer' }}>Elegir archivo…<input type="file" accept=".xlsx,.csv,.txt,.tsv" hidden aria-label="Archivo de productos" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = '' }} /></label>
         <button type="button" className="link" onClick={plantilla}>Descargar plantilla de Excel</button></div></div>
-    <p style={{ margin: 0 }}><b>Opción 2: pegar</b> desde Excel estas columnas (separadas por punto y coma o tabulación):</p><p className="cred" style={{ margin: 0 }}><code>código; nombre; categoría; costo; precio detal; existencia; IVA (opcional: exento)</code></p>
+    <p style={{ margin: 0 }}><b>Opción 2: pegar</b> desde Excel estas columnas (separadas por punto y coma o tabulación):</p><p className="cred" style={{ margin: 0 }}><code>código; nombre; categoría; costo; precio detal; existencia; IVA (opcional: exento); % ganancia (opcional)</code></p>
     <div className="field"><label htmlFor="imp-t">Lista</label><textarea id="imp-t" rows={8} value={t} onChange={(e) => setT(e.target.value)} placeholder={'2001;Galletas surtidas;Víveres;0,80;1,20;24\n2002;Jugo 1 L;Bebidas;1,10;1,60;18'} /></div>
-    <p className="note">Si el código ya existe se actualizan costo, precio detal, existencia (queda en movimientos) y el IVA si viene la columna. Si la columna IVA está vacía, el producto queda gravado. Filas repetidas o sin precio se omiten.</p>
+    {prev.length > 0 && <ImportPreview rows={prev} iva={iva} />}
+    <p className="note">Si la fila trae costo y precio, se muestra el % de ganancia que resulta. Si trae costo y % pero no precio, el precio detal se calcula solo. Si el código ya existe se actualizan costo, precio detal, existencia (queda en movimientos) y el IVA si viene la columna. Si la columna IVA está vacía, el producto queda gravado. Filas repetidas o sin precio se omiten.</p>
     <button className="btn big" onClick={run} disabled={busy || !t.trim()}>{busy ? 'Importando…' : 'Importar'}</button></Modal>
+}
+
+type Row = { r: string[]; cost: number; tax: boolean; netDet: number; fromPct: boolean; pct: number | null; why: string; ex?: P }
+function ImportPreview({ rows, iva }: { rows: Row[]; iva: number }) {
+  const ok = rows.filter((x) => !x.why), withPct = ok.filter((x) => x.pct != null)
+  const avg = withPct.length ? withPct.reduce((a, x) => a + (x.pct as number), 0) / withPct.length : null
+  const tone = (p: number | null) => (p == null ? undefined : p < 0 ? 'var(--red)' : p < 10 ? 'var(--warn, #b7791f)' : 'var(--ok)')
+  return <div className="field" id="imp-prev"><label>Vista previa: {ok.length} de {rows.length} filas se importarán{avg != null && <> · ganancia promedio <b>{pct1(avg)}%</b></>}</label>
+    <div className="scroll" style={{ maxHeight: 260 }}><table><thead><tr><th>Código</th><th>Producto</th><th className="r">Costo</th><th className="r">Precio detal{isCL() ? ' (con IVA)' : ''}</th><th className="r">% ganancia</th><th className="r">Ganancia c/u</th></tr></thead><tbody>
+      {rows.slice(0, 200).map((x, i) => <tr key={i} style={x.why ? { opacity: .55 } : undefined}><td className="sub">{x.r[0]}{x.ex && <><br /><small>actualiza</small></>}</td><td>{x.r[1]}</td><td className="r">{x.cost ? usd(x.cost) : '—'}</td>
+        <td className="r">{x.netDet ? usd(grossOf(x.netDet, x.tax, iva)) : '—'}{x.fromPct && <><br /><small className="sub">calculado</small></>}</td>
+        <td className="r" style={{ color: tone(x.pct), fontWeight: 600 }}>{x.why ? <small>{x.why}</small> : x.pct == null ? <small className="sub">falta costo</small> : pct1(x.pct) + '%'}</td>
+        <td className="r">{!x.why && x.cost ? usd(x.netDet - x.cost) : '—'}</td></tr>)}</tbody></table></div>
+    {rows.length > 200 && <small className="sub">Se muestran las primeras 200 filas.</small>}
+    {withPct.some((x) => (x.pct as number) < 0) && <p className="note" style={{ color: 'var(--red)' }}>Hay productos con el precio por debajo del costo (en rojo). Revísalos antes de importar.</p>}</div>
 }
