@@ -178,7 +178,11 @@ function PrintModal({ list, onClose }: { list: P[]; onClose: () => void }) {
 
 function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast(); const [t, setT] = useState(''); const [busy, setBusy] = useState(false)
-  const money = (s: string) => { let x = String(s).replace(/[^\d.,-]/g, ''); if (isCL() && /\.\d{3}(\D|$)/.test(x)) x = x.replace(/\./g, ''); if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.'); const v = Math.round(parseFloat(x) * 100); return v > 0 ? v : 0 }
+  // Chile: el punto separa miles (1.290 = 1290). Un Excel con punto decimal guarda "1.290" como 1.29 y "4.800" como 4.8:
+  // como el peso no tiene centavos, un monto de 1 o 2 cifras con 1 o 2 decimales se lee como miles y se marca para revisar.
+  const clMiles = (s: string) => isCL() && /^\d{1,2}\.\d{1,2}$/.test(String(s).replace(/[^\d.,-]/g, ''))
+  const money = (s: string) => { let x = String(s).replace(/[^\d.,-]/g, ''); if (clMiles(x)) x = x.replace(/\.(\d+)$/, (_, d) => d.padEnd(3, '0'))
+    if (isCL() && /\.\d{3}(\D|$)/.test(x)) x = x.replace(/\./g, ''); if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.'); const v = Math.round(parseFloat(x) * 100); return v > 0 ? v : 0 }
   const iva = Number(co.iva)
   /** Lee cada fila y calcula el % de ganancia (si trae precio) o el precio (si trae % y no precio). */
   const parse = (txt: string) => { const seen = new Set<string>()
@@ -190,7 +194,7 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
       if (!netDet && cost > 0 && pctIn > -100) { netDet = Math.round(cost * (1 + pctIn / 100)); if (isCL()) netDet = netOf(Math.round(grossOf(netDet, tax, iva) / 100) * 100, tax, iva); fromPct = true }
       const why = !r[0] ? 'sin código' : seen.has(r[0]) ? 'código repetido' : !netDet ? 'sin precio ni %' : ''
       if (r[0]) seen.add(r[0])
-      return { r, cost, ex, taxable, tax, netDet, fromPct, pct: markupOf(netDet, cost), why }
+      return { r, cost, ex, taxable, tax, netDet, fromPct, pct: markupOf(netDet, cost), why, guess: clMiles(r[3]) || clMiles(r[4]) }
     }) }
   const prev = parse(t)
   const run = async () => {
@@ -222,17 +226,18 @@ function ImportModal({ all, onClose, onDone }: { all: P[]; onClose: () => void; 
     <button className="btn big" onClick={run} disabled={busy || !t.trim()}>{busy ? 'Importando…' : 'Importar'}</button></Modal>
 }
 
-type Row = { r: string[]; cost: number; tax: boolean; netDet: number; fromPct: boolean; pct: number | null; why: string; ex?: P }
+type Row = { r: string[]; cost: number; tax: boolean; netDet: number; fromPct: boolean; pct: number | null; why: string; ex?: P; guess: boolean }
 function ImportPreview({ rows, iva }: { rows: Row[]; iva: number }) {
   const ok = rows.filter((x) => !x.why), withPct = ok.filter((x) => x.pct != null)
   const avg = withPct.length ? withPct.reduce((a, x) => a + (x.pct as number), 0) / withPct.length : null
   const tone = (p: number | null) => (p == null ? undefined : p < 0 ? 'var(--red)' : p < 10 ? 'var(--warn, #b7791f)' : 'var(--ok)')
   return <div className="field" id="imp-prev"><label>Vista previa: {ok.length} de {rows.length} filas se importarán{avg != null && <> · ganancia promedio <b>{pct1(avg)}%</b></>}</label>
     <div className="scroll" style={{ maxHeight: 260 }}><table><thead><tr><th>Código</th><th>Producto</th><th className="r">Costo</th><th className="r">Precio detal{isCL() ? ' (con IVA)' : ''}</th><th className="r">% ganancia</th><th className="r">Ganancia c/u</th></tr></thead><tbody>
-      {rows.slice(0, 200).map((x, i) => <tr key={i} style={x.why ? { opacity: .55 } : undefined}><td className="sub">{x.r[0]}{x.ex && <><br /><small>actualiza</small></>}</td><td>{x.r[1]}</td><td className="r">{x.cost ? usd(x.cost) : '—'}</td>
+      {rows.slice(0, 200).map((x, i) => <tr key={i} style={x.why ? { opacity: .55 } : undefined}><td className="sub">{x.r[0]}{x.ex && <><br /><small>actualiza</small></>}</td><td>{x.r[1]}</td><td className="r">{x.cost ? usd(x.cost) : '—'}{x.guess && <><br /><small style={{ color: 'var(--warn, #b7791f)' }}>revisar</small></>}</td>
         <td className="r">{x.netDet ? usd(grossOf(x.netDet, x.tax, iva)) : '—'}{x.fromPct && <><br /><small className="sub">calculado</small></>}</td>
         <td className="r" style={{ color: tone(x.pct), fontWeight: 600 }}>{x.why ? <small>{x.why}</small> : x.pct == null ? <small className="sub">falta costo</small> : pct1(x.pct) + '%'}</td>
         <td className="r">{!x.why && x.cost ? usd(x.netDet - x.cost) : '—'}</td></tr>)}</tbody></table></div>
     {rows.length > 200 && <small className="sub">Se muestran las primeras 200 filas.</small>}
+    {rows.some((x) => x.guess) && <p className="note">Las filas marcadas con <b>revisar</b> traían montos como 1.29 o 4.8: se leyeron como $1.290 y $4.800 (en Excel el punto se tomó como decimal). Confirma que los precios estén bien antes de importar.</p>}
     {withPct.some((x) => (x.pct as number) < 0) && <p className="note" style={{ color: 'var(--red)' }}>Hay productos con el precio por debajo del costo (en rojo). Revísalos antes de importar.</p>}</div>
 }
