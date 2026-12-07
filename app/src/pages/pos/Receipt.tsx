@@ -5,7 +5,7 @@ import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, fmtNative, type Method } from '../../lib/pos'
 import { Modal, useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
-import { isCL, cfg, grossOf } from '../../lib/country'
+import { isCL, cfg, grossOf, idFmt } from '../../lib/country'
 import ReturnModal from './Return'
 
 async function loadSale(id: string) {
@@ -39,8 +39,8 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
     {(s.credit_notes || []).map((n: any) => { const nf = (n.fiscal_documents || [])[0] as FD | undefined
       return nf ? <FiscalStatus key={nf.id} fd={nf} label={n.number} admin={me!.role === 'admin'} onChange={reload} /> : null })}
     {mode === 'ticket' ? <div className="inv-doc ticket">
-      <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {co.rif}<br />{co.address}</div><hr />
-      {docTitle} {fd?.folio ? 'Nº ' + fd.folio : s.number}<br />{fd && <>Venta {s.number}{fd.control_number ? ' · Control ' + fd.control_number : ''}<br /></>}{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${k.doc || ''}` : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />
+      <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {idFmt(co.rif)}<br />{co.address}</div><hr />
+      {docTitle} {fd?.folio ? 'Folio Nº ' + fd.folio : s.number}<br />{fd && <>Venta {s.number}{fd.control_number ? ' · Control ' + fd.control_number : ''}<br /></>}{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${idFmt(k.doc)}` : fd ? 'Consumidor final' : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />
       {items.map((i) => <div key={i.id}>{Number(i.qty)} x {i.name}{Number(i.tax_rate) || !Number(co.iva) ? '' : ' (E)'}{row(B(G(i, i.price)) + (Number(i.discount_pct) ? ` (-${Number(i.discount_pct)}%)` : ''), B(G(i, i.price * i.qty)))}</div>)}<hr />
       {row(cl ? 'Neto' : 'Subtotal', B(s.subtotal))}{Number(s.discount) > 0 && row('Ahorro', B(s.discount))}{(Number(s.iva) > 0 || Number(co.iva) > 0) && row(`IVA ${Number(ivaP)}%`, B(s.iva))}{Number(s.igtf) > 0 && row('IGTF', B(s.igtf))}
       <b>{row('TOTAL', B(grand))}</b>{!cl && <>Ref. {usd(grand)} · tasa {num(r)}</>}<hr />
@@ -49,10 +49,10 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       {fd?.status === 'aceptado' && <><hr /><Timbre fd={fd} cl={cl} code={qrText()} small /></>}
       {co.receipt_footer && <><hr /><div style={{ textAlign: 'center' }}>{co.receipt_footer}</div></>}<div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>{fd ? (fd.provider.startsWith('simulador') ? 'SIMULACIÓN · sin validez tributaria' : '') : cl ? 'Documento no tributario' : 'Documento no fiscal'}</div>
     </div> : <div className="inv-doc">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2>{fd && co.legal_name && co.legal_name !== co.name && <div><b>{co.legal_name}</b></div>}<div>{cfg().idShort} {co.rif}{fd && co.giro ? <><br />Giro: {co.giro}</> : null}{fd && co.activity_code ? <> · Act. {co.activity_code}</> : null}<br />{[co.address, fd ? co.comuna : null, fd ? co.city : null, co.phone].filter(Boolean).join(' · ')}</div></div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2>{fd && co.legal_name && co.legal_name !== co.name && <div><b>{co.legal_name}</b></div>}<div>{cfg().idShort} {idFmt(co.rif)}{fd && co.giro ? <><br />Giro: {co.giro}</> : null}{fd && co.activity_code ? <> · Act. {co.activity_code}</> : null}<br />{[co.address, fd ? co.comuna : null, fd ? co.city : null, co.phone].filter(Boolean).join(' · ')}</div></div></div>
         <div style={{ textAlign: 'right' }}><b>{docTitle}</b><br />{fd?.folio ? <>Folio Nº {fd.folio}<br /></> : null}{fd?.control_number ? <>Nº de control: {fd.control_number}<br /></> : !cl && !fd ? <>Nº de control: <i>asignado por la imprenta digital</i><br /></> : null}{fd ? 'Venta ' : 'Nº '}{s.number}<br />{fdate(s.created_at)} {ftime(s.created_at)}</div></div>
-      {fd?.doc_type === 'factura' && k ? <div className="doc-receptor"><b>Señor(es):</b> {k.name}<br />{cfg().idShort}: {k.doc || '—'}{k.giro ? <> · Giro: {k.giro}</> : null}<br />{[k.address, k.comuna, k.city].filter(Boolean).join(', ') || '—'}</div> : null}
-      <p style={{ margin: '12px 0' }}>Cliente: <b>{k ? k.name : fd ? 'Consumidor final' : 'Cliente general'}</b>{k?.doc && ' · ' + k.doc}<br />{seller && <>Atendido por: {seller} · </>}Lista: {co.price_lists.find((l) => l.key === s.price_list)?.name || 'Detal'}{!cl && <> · Tasa BCV: {num(r)}</>}</p>
+      {fd?.doc_type === 'factura' && k ? <div className="doc-receptor"><b>Señor(es):</b> {k.name}<br />{cfg().idShort}: {idFmt(k.doc) || '—'}{k.giro ? <> · Giro: {k.giro}</> : null}<br />{[k.address, k.comuna, k.city].filter(Boolean).join(', ') || '—'}</div> : null}
+      <p style={{ margin: '12px 0' }}>Cliente: <b>{k ? k.name : fd ? 'Consumidor final' : 'Cliente general'}</b>{k?.doc && ' · ' + idFmt(k.doc)}<br />{seller && <>Atendido por: {seller} · </>}Lista: {co.price_lists.find((l) => l.key === s.price_list)?.name || 'Detal'}{!cl && <> · Tasa BCV: {num(r)}</>}</p>
       <table><thead><tr><th>Cant.</th><th>Descripción</th>{cl ? <><th className="r">Precio</th><th className="r">Total</th></> : <><th className="r">Precio Bs</th><th className="r">Total Bs</th><th className="r">Ref. $</th></>}</tr></thead><tbody>
         {items.map((i) => <tr key={i.id}><td>{Number(i.qty)}</td><td>{i.name}{Number(i.tax_rate) || !Number(co.iva) ? '' : ' (E)'}{Number(i.discount_pct) > 0 && <span style={{ fontSize: 11 }}> (desc. {Number(i.discount_pct)}%)</span>}</td><td className="r">{B(G(i, i.price))}</td><td className="r">{B(G(i, i.price * i.qty))}</td>{Ref(i.price * i.qty)}</tr>)}</tbody></table>
       <table style={{ marginTop: 8 }}><tbody>

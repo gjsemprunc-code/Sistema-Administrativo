@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, fdate } from '../../lib/format'
 import { methods, M, curWord, type Method } from '../../lib/pos'
-import { cfg, docWarning } from '../../lib/country'
+import { cfg, docWarning, idFmt } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import FiscalFields, { emptyFiscal, fiscalRow } from '../../ui/FiscalFields'
 
@@ -33,7 +33,7 @@ export default function Clientes() {
     <div className="tools"><input className="search" placeholder={'Buscar por nombre o ' + cfg().idLabel + '…'} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cliente" /><button className="btn" onClick={() => setEdit('new')}>+ Cliente</button></div>
     <div className="scroll"><table><thead><tr><th>Cliente</th><th>{cfg().idLabel}</th><th className="hide-s">Teléfono</th>{admin && <><th>Lista</th><th className="r">Límite</th><th className="r">Saldo</th></>}</tr></thead><tbody>
       {list.map((k) => { const b = data.bal.get(k.id) || 0
-        return <tr key={k.id} className="click" onClick={() => setOpen(k)}><td><b>{k.name}</b></td><td className="sub">{k.doc || '—'}</td><td className="hide-s sub">{k.phone || '—'}</td>
+        return <tr key={k.id} className="click" onClick={() => setOpen(k)}><td><b>{k.name}</b></td><td className="sub">{idFmt(k.doc) || '—'}</td><td className="hide-s sub">{k.phone || '—'}</td>
           {admin && <><td>{listName(k.price_list)}</td><td className="r sub">{k.credit_limit ? usd(k.credit_limit) : 'sin límite'}</td>
             <td className="r">{b > 0 ? <><b style={{ color: 'var(--red)' }}>{usd(b)}</b>{k.credit_limit > 0 && b > k.credit_limit && <><br /><span className="badge red">Pasó su límite</span></>}</> : <span className="badge ok">Al día</span>}</td></>}</tr> })}
       {!list.length && <tr><td colSpan={6} className="empty">{data.customers.length ? 'No hay clientes que coincidan.' : 'Aún no hay clientes.'}</td></tr>}</tbody></table></div>
@@ -58,7 +58,7 @@ function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => v
   const hist = [...data.sales.map((s) => ({ t: s.created_at, txt: `Compra ${s.number}${s.status !== 'ok' ? ' (' + (s.status === 'devuelta' ? 'devuelta' : 'devolución parcial') + ')' : ''}`, v: Number(s.total), neg: false })),
     ...data.receipts.map((r) => ({ t: r.created_at, txt: r.method === 'saldo' ? 'Nota de crédito (saldo a favor)' : 'Abono · ' + (M[r.method as Method]?.n || r.method), v: Number(r.usd), neg: true }))].sort((a, b) => b.t.localeCompare(a.t))
   return <Modal title={k.name} onClose={onClose} wide>
-    <p className="sub" style={{ margin: 0 }}>{k.doc || 'Sin ' + cfg().idShort} · {k.phone || 'sin teléfono'} · lista {co.price_lists.find((l) => l.key === k.price_list)?.name || 'Detal'}{k.credit_limit ? ' · límite ' + usd(k.credit_limit) : ''}</p>
+    <p className="sub" style={{ margin: 0 }}>{idFmt(k.doc) || 'Sin ' + cfg().idShort} · {k.phone || 'sin teléfono'} · lista {co.price_lists.find((l) => l.key === k.price_list)?.name || 'Detal'}{k.credit_limit ? ' · límite ' + usd(k.credit_limit) : ''}</p>
     <div className="kpis" style={{ margin: 0 }}><div className={'kpi' + (data.bal > 0 ? ' hi' : '')}><small>Saldo pendiente</small><span className="num">{usd(Math.max(0, data.bal))}</span><em>{bs(Math.max(0, data.bal), co.rate)}</em></div>
       <div className="kpi"><small>Total comprado</small><span className="num">{usd(data.sales.reduce((a, s) => a + Number(s.total), 0))}</span><em>{data.sales.length} compras recientes</em></div></div>
     {data.bal > 0 && <><div className="fgrid" style={{ alignItems: 'end' }}>
@@ -81,7 +81,7 @@ function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onC
     const d = f.doc.replace(/\W/g, '').toUpperCase(); const dup = d && all.find((x) => x.id !== k?.id && (x.doc || '').replace(/\W/g, '').toUpperCase() === d)
     if (dup) return toast('Ya existe un cliente con ese ' + cfg().idLabel + ': ' + dup.name)
     const lim = Math.round((parseFloat(f.limit) || 0) * 100); if (lim < 0) return toast('El límite no puede ser negativo')
-    const row: any = { name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }; if (admin) { row.price_list = f.list; row.credit_limit = lim }
+    const row: any = { name: f.name.trim(), doc: idFmt(f.doc.trim()) || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }; if (admin) { row.price_list = f.list; row.credit_limit = lim }
     setBusy(true); const r = k ? await sb.from('customers').update(row).eq('id', k.id) : await sb.from('customers').insert({ ...row, company_id: co.id })
     setBusy(false); if (r.error) return toast(/duplicate|unique/i.test(r.error.message) ? 'Ya existe un cliente con ese ' + cfg().idLabel : r.error.message)
     toast(k ? 'Cliente actualizado' : 'Cliente guardado'); onDone()

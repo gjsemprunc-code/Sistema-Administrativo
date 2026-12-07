@@ -5,7 +5,7 @@ import { ROLES } from '../../lib/format'
 import { audit } from '../../lib/data'
 import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } from '../../ui/kit'
 import UserMenus from '../../ui/UserMenus'
-import { cfg, isCL, docWarning, fiscalMissing } from '../../lib/country'
+import { cfg, isCL, docWarning, fiscalMissing, idFmt } from '../../lib/country'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
@@ -16,7 +16,7 @@ export default function Config() {
     if (isNaN(iva) || iva < 0 || iva > 100) return toast('El IVA debe estar entre 0 y 100'); if (isNaN(md) || md < 0 || md > 100) return toast('El descuento máximo debe estar entre 0 y 100')
     if (!f.name.trim()) return toast('Escribe el nombre del comercio'); if (docWarning(f.rif)) return toast('RUT del comercio: ' + docWarning(f.rif)); setBusy(true)
     const ir = parseFloat(f.igtf_rate); if (!(ir >= 0 && ir <= 10)) { toast('El porcentaje del IGTF debe estar entre 0 y 10'); setBusy(false); return }
-    try { await rpc('update_settings', { p: { ...f, igtf_rate: ir, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
+    try { await rpc('update_settings', { p: { ...f, rif: idFmt(f.rif.trim()), igtf_rate: ir, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
   }
   return <div className="cols">
     <div className="panel"><h3>Datos del comercio</h3><div className="fgrid">

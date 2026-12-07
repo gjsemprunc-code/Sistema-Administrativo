@@ -6,7 +6,7 @@ import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { downloadXlsx, readTable } from '../../lib/files'
 import { audit } from '../../lib/data'
 import { logoUrl, productImgUrl, uploadProductImage, removeProductImage } from '../../lib/logo'
-import { isCL, grossOf, netOf } from '../../lib/country'
+import { isCL, grossOf, netOf, cfg, idFmt } from '../../lib/country'
 
 type P = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; cost?: number; image_path?: string | null }
 
@@ -167,7 +167,7 @@ function PrintModal({ list, onClose }: { list: P[]; onClose: () => void }) {
     <p className="note" style={{ margin: 0 }}>Presiona <b>Imprimir</b> y en "Destino" elige <b>Guardar como PDF</b> para obtener el archivo.</p>
     <div className="inv-doc">
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" src={logoUrl(co.logo_path)} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} />}<div><h2 style={{ margin: 0 }}>{co.name}</h2><div>RIF {co.rif}</div></div></div>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" src={logoUrl(co.logo_path)} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} />}<div><h2 style={{ margin: 0 }}>{co.name}</h2><div>{cfg().idShort} {idFmt(co.rif)}</div></div></div>
         <div style={{ textAlign: 'right' }}><b>INVENTARIO</b><br />{fdate(Date.now())} · {list.length} productos<br />Valor a costo: {usd(val)}</div></div>
       <table style={{ marginTop: 10 }}><thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th className="r">Exist.</th><th className="r">Costo $</th><th className="r">Detal $</th><th className="r">Total costo $</th></tr></thead><tbody>
         {list.map((p) => <tr key={p.id}><td>{p.code}</td><td>{p.name}{!p.active && ' (inactivo)'}</td><td>{p.category}</td><td className="r">{Number(p.stock)}</td><td className="r">{usd(p.cost || 0)}</td><td className="r">{usd(grossOf(p.prices.detal || 0, p.taxable, Number(co.iva)))}</td><td className="r">{usd(Number(p.stock) * (p.cost || 0))}</td></tr>)}</tbody></table>

@@ -75,7 +75,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   return <>
     {A.length ? <div className="panel" style={{ marginBottom: 16 }}><h3>Para atender hoy</h3><div className="blist">{A.map((a, i) => <div key={i} className="mh" style={{ gap: 10, flexWrap: 'wrap' }}><span><span className={'badge ' + a[0]}>!</span> {a[1]}</span><button className="btn sm ghost" onClick={a[3]}>{a[2]}</button></div>)}</div></div>
       : <div className="pstat okk" style={{ marginBottom: 16 }}>Todo en orden: no hay pendientes que atender hoy.</div>}
-    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} ventas{c.country !== 'CL' && <> · Bs {num(today / 100 * c.rate)}</>}</em></div>
+    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} venta{nToday === 1 ? '' : 's'}{c.country !== 'CL' && <> · Bs {num(today / 100 * c.rate)}</>}</em></div>
       <div className="kpi"><small>Vendido este mes</small><span className="num">{usd(month)}</span><em>neto de devoluciones</em></div>
       <div className="kpi"><small>Cuentas por cobrar</small><span className="num">{usd(recv)}</span><em>ventas a crédito</em></div>
       {canSee(me, 'compras') && <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes</em></div>}</div>

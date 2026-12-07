@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, fdate } from '../../lib/format'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
-import { cfg, docWarning } from '../../lib/country'
+import { cfg, docWarning, idFmt } from '../../lib/country'
 
 async function load() {
   const [pu, su, pr, co] = await Promise.all([
@@ -82,7 +82,7 @@ function ViewPurchase({ p, supplier, onClose, onDone }: { p: any; supplier: stri
 function SupplierModal({ s, onClose, onDone }: { s: any; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const toast = useToast(); const [f, setF] = useState({ name: s?.name || '', rif: s?.rif || '', phone: s?.phone || '' }); const [busy, setBusy] = useState(false)
   const save = async () => { if (!f.name.trim()) return toast('Escribe el nombre'); if (docWarning(f.rif)) return toast(docWarning(f.rif)); setBusy(true)
-    const row = { name: f.name.trim(), rif: f.rif.trim() || null, phone: f.phone.trim() || null }
+    const row = { name: f.name.trim(), rif: idFmt(f.rif.trim()) || null, phone: f.phone.trim() || null }
     const r = s ? await sb.from('suppliers').update(row).eq('id', s.id) : await sb.from('suppliers').insert({ ...row, company_id: me!.company!.id })
     setBusy(false); if (r.error) return toast(r.error.message); toast(s ? 'Proveedor actualizado' : 'Proveedor guardado'); onDone() }
   return <Modal title={s ? 'Editar proveedor' : 'Nuevo proveedor'} onClose={onClose}><div className="fgrid">

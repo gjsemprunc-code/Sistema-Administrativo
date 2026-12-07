@@ -7,7 +7,7 @@ import { M, type Method } from '../../lib/pos'
 import { downloadCsv, audit } from '../../lib/data'
 import { useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
-import { isCL, cfg } from '../../lib/country'
+import { isCL, cfg, idFmt } from '../../lib/country'
 
 type Rep = { cols: string[]; money: number[]; sum: number[]; rows: (string | number)[][] }
 const day = (d: Date) => d.toISOString().slice(0, 10)
@@ -50,7 +50,7 @@ function build(k: string, d: any, now: any, rate: number): Rep {
       const cl = isCL()   // Chile no tiene IGTF: el libro va sin esa columna
       return { cols: ['Fecha', 'Tipo', 'Documento', 'Cliente', cfg().idShort, 'Exento', 'Base imponible', 'IVA', ...(cl ? [] : ['IGTF']), 'Total'], money: cl ? [5, 6, 7, 8] : [5, 6, 7, 8, 9], sum: cl ? [5, 6, 7, 8] : [5, 6, 7, 8, 9],
         rows: docs.map(({ t, tipo, x, it, sg }) => { const c = cust(x.customer_id); const ex = it.filter((i: any) => !+i.tax_rate).reduce((a: number, i: any) => a + Math.round(+i.price * +i.qty), 0)
-          return [fdate(t), tipo, x.number, c?.name || 'Cliente general', c?.doc || '—', sg * ex, sg * (+x.subtotal - ex), sg * +x.iva, ...(cl ? [] : [sg * +(x.igtf || 0)]), sg * (+x.total + +(x.igtf || 0))] }) } }
+          return [fdate(t), tipo, x.number, c?.name || 'Cliente general', idFmt(c?.doc) || '—', sg * ex, sg * (+x.subtotal - ex), sg * +x.iva, ...(cl ? [] : [sg * +(x.igtf || 0)]), sg * (+x.total + +(x.igtf || 0))] }) } }
     case 'utilidad': { const ventas = S.reduce((a: number, s: any) => a + +s.subtotal, 0) - N.reduce((a: number, n: any) => a + +n.subtotal, 0)
       const costo = S.reduce((a: number, s: any) => a + itemsCost(s.sale_items), 0) - N.reduce((a: number, n: any) => a + itemsCost(n.credit_note_items), 0)
       const by: Record<string, number> = {}; d.expenses.filter((e: any) => e.kind !== 'retiro').forEach((e: any) => by[e.category] = (by[e.category] || 0) + +e.usd); const tg = Object.values(by).reduce((a, b) => a + b, 0)
@@ -71,7 +71,7 @@ function build(k: string, d: any, now: any, rate: number): Rep {
     case 'descuentos': return { cols: ['Fecha', 'Documento', 'Vendedor', 'Cliente', 'Total sin descuento', 'Descuento'], money: [4, 5], sum: [4, 5], rows: S.filter((s: any) => +s.discount > 0).map((s: any) => [fdate(s.created_at), s.number, uname(s.user_id), cust(s.customer_id)?.name || 'Cliente general', +s.subtotal + +s.discount, +s.discount]) }
     case 'inventario': return { cols: ['Código', 'Producto', 'Categoría', 'Existencia', 'Costo', 'Valor a costo', 'Precio detal', 'Valor a venta'], money: [4, 5, 6, 7], sum: [3, 5, 7],
       rows: (now?.products || []).filter((p: any) => p.active).map((p: any) => [p.code, p.name, p.category, +p.stock, p.cost, Math.round(+p.stock * p.cost), p.prices.detal || 0, Math.round(+p.stock * (p.prices.detal || 0))]) }
-    case 'cobrar': return { cols: ['Cliente', cfg().idShort, 'Teléfono', 'Saldo $', ...(isCL() ? [] : ['Saldo Bs'])], money: [3], sum: [3], rows: (now?.customers || []).filter((c: any) => c.balance > 0).map((c: any) => [c.name, c.doc || '—', c.phone || '—', c.balance, ...(isCL() ? [] : ['Bs ' + num(c.balance / 100 * rate)])]) }
+    case 'cobrar': return { cols: ['Cliente', cfg().idShort, 'Teléfono', 'Saldo $', ...(isCL() ? [] : ['Saldo Bs'])], money: [3], sum: [3], rows: (now?.customers || []).filter((c: any) => c.balance > 0).map((c: any) => [c.name, idFmt(c.doc) || '—', c.phone || '—', c.balance, ...(isCL() ? [] : ['Bs ' + num(c.balance / 100 * rate)])]) }
   }
   return { cols: [], money: [], sum: [], rows: [] }
 }

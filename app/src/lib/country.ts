@@ -34,6 +34,12 @@ export const fiscalMissing = (c: { legal_name?: string | null; rif?: string | nu
   if (isCL()) { if (!rutOk(c.rif || '')) m.push('RUT válido del comercio'); if (!c.giro?.trim()) m.push('giro') }
   return m
 }
+/** RUT con puntos y guion (78.158.474-6) cuando es válido; cualquier otro documento queda como se escribió. */
+export const idFmt = (doc?: string | null) => {
+  if (!doc || !isCL() || !rutOk(doc)) return doc || ''
+  const s = doc.replace(/[.\s-]/g, '').toUpperCase(), b = s.slice(0, -1)
+  return b.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + s.slice(-1)
+}
 export const docWarning = (doc: string) => (isCL() && doc.trim() && !rutOk(doc) ? 'El RUT no es válido: revisa el dígito verificador.' : '')
 
 /** Chile: en boletas sobre 135 UF el SII exige identificar al comprador con su RUT (Ley 21.713).

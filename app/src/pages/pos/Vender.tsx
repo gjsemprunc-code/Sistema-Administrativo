@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, ftime } from '../../lib/format'
 import { productImgUrl } from '../../lib/logo'
-import { isCL, cfg, grossOf, docWarning } from '../../lib/country'
+import { isCL, cfg, grossOf, docWarning, idFmt } from '../../lib/country'
 import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, igtfPct, type Pay } from '../../lib/pos'
 import { isNetErr, saveCache, loadCache, enqueue, useSync, type Pending } from '../../lib/offline'
 import OfflineReceipt from './OfflineReceipt'
@@ -95,7 +95,7 @@ export default function Vender() {
       <div className="mh"><h3 style={{ margin: 0 }}>Venta actual</h3><span>{n > 0 && <><button className="link" onClick={hold}>En espera</button> · <button className="link" onClick={clear}>Vaciar</button></>}</span></div>
       {data.held.length > 0 && <div className="chips" style={{ flexWrap: 'wrap' }}>{data.held.map((h) => <button key={h.id} className="chip" onClick={() => resume(h)}>En espera: {data.customers.find((k) => k.id === h.payload.customer)?.name || 'venta'} · {ftime(h.created_at)}</button>)}</div>}
       {customer ? <div className="cred" style={{ padding: '10px 12px' }}><div className="mh"><b>{customer.name}</b><button className="x" style={{ width: 28, height: 28, fontSize: 15 }} onClick={() => { setCust(null); setList('detal') }} aria-label="Quitar cliente">×</button></div>
-        <span className="sub">{customer.doc || 'Sin ' + cfg().idShort} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
+        <span className="sub">{idFmt(customer.doc) || 'Sin ' + cfg().idShort} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
         {(bal > 0 || customer.credit_limit > 0) && <><br /><span className="sub">Debe {usd(Math.max(0, bal))}{customer.credit_limit > 0 && ` · límite ${usd(customer.credit_limit)} · disponible ${usd(Math.max(0, customer.credit_limit - bal))}`}</span></>}</div>
         : <div className="field"><label htmlFor="pcq" style={{ display: 'flex', justifyContent: 'space-between' }}>Cliente <button type="button" className="link" style={{ padding: 0, fontSize: 12.5 }} onClick={() => offline ? needNet('Crear clientes') : setNewCust('')}>+ Nuevo cliente</button></label>
           <input id="pcq" placeholder={cfg().idLabel + ' o nombre (opcional)'} autoComplete="off" value={cq} onChange={(e) => setCq(e.target.value)} />
@@ -156,7 +156,7 @@ function NewCustomer({ doc, onClose, onDone }: { doc: string; onClose: () => voi
   const [f, setF] = useState({ name: looksDoc ? '' : doc, doc: looksDoc ? doc : '', phone: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal())
   const save = async () => {
     if (!f.name.trim()) return setErr('Escribe el nombre'); if (docWarning(f.doc)) return setErr(docWarning(f.doc)); setBusy(true)
-    const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: f.doc.trim() || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }).select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').single()
+    const { data, error } = await sb.from('customers').insert({ company_id: me!.company!.id, name: f.name.trim(), doc: idFmt(f.doc.trim()) || null, phone: f.phone.trim() || null, ...fiscalRow(fx) }).select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').single()
     setBusy(false); if (error) return setErr(/duplicate|unique/i.test(error.message) ? 'Ya existe un cliente con ese ' + cfg().idLabel : error.message)
     onDone(data as Customer)
   }
