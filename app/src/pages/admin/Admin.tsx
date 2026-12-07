@@ -1,3 +1,4 @@
+import { fiscalMissing } from '../../lib/country'
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
@@ -57,6 +58,8 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   const A: [string, string, string, () => void][] = []
   if (c.country !== 'CL' && c.rate_auto === false && (!c.rate_at || dk(c.rate_at) !== dk(now))) A.push(['tag', c.rate ? 'La tasa está puesta a mano y no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
   const rej = data.fis.filter((x) => x.status === 'rechazado').length, pen = data.fis.filter((x) => x.status === 'pendiente' && Date.now() - new Date(x.created_at).getTime() > 10 * 60000).length
+  const fm = c.fiscal_provider ? fiscalMissing(c) : []
+  if (fm.length) A.push(['red', `Faltan datos fiscales (${fm.join(', ')}): las boletas y facturas se rechazarán hasta completarlos`, 'Completar', () => go('config')])
   if (rej) A.push(['red', `${rej} documento${rej > 1 ? 's' : ''} fiscal${rej > 1 ? 'es' : ''} rechazado${rej > 1 ? 's' : ''}: revisa los datos y reintenta`, 'Ver ventas', () => go('ventas')])
   if (pen) A.push(['tag', `${pen} documento${pen > 1 ? 's' : ''} fiscal${pen > 1 ? 'es' : ''} pendiente${pen > 1 ? 's' : ''} de emitir hace más de 10 minutos`, 'Ver ventas', () => go('ventas')])
   if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSession } from '../../lib/session'
 import { usd, bs, num } from '../../lib/format'
 import { methods, M, needRef, curWord, FX, addPay, suggest, igtfPct, fmtNative, type Pay, type Method, type Customer } from '../../lib/pos'
-import { isCL, rutOk, BOLETA_RUT_CENTS } from '../../lib/country'
+import { isCL, rutOk, BOLETA_RUT_CENTS, fiscalMissing } from '../../lib/country'
 import { Modal, useToast } from '../../ui/kit'
 import { facturaFalta } from '../../ui/FiscalFields'
 
@@ -43,6 +43,7 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
       : <div className="kpi hi"><small>Total a pagar</small><span className="num">{bs(total, co.rate)}</span><em>{usd(total)} · tasa BCV {num(co.rate)}{igtf ? ' · IGTF cobrado ' + usd(igtf) : ''}</em></div>}
     {fiscalOn && (isCL() ? <div className="doc-pick"><span className="sub">Documento</span><button className={'chip' + (docType === 'boleta' ? ' on' : '')} onClick={() => setDocType('boleta')}>Boleta</button><button className={'chip' + (docType === 'factura' ? ' on' : '')} onClick={() => setDocType('factura')}>Factura</button>
         {docType === 'factura' && facturaFalta(customer, rutOk) && <span className="note" style={{ color: 'var(--red)' }}>{facturaFalta(customer, rutOk)}</span>}
+        {fiscalMissing(co).length > 0 && <span className="note" style={{ color: 'var(--red)' }}>La {docType} saldrá rechazada: al comercio le falta {fiscalMissing(co).join(', ')} (Configuración → Datos fiscales). La venta se registra igual.</span>}
         {docType === 'boleta' && total >= BOLETA_RUT_CENTS && !(customer?.doc && rutOk(customer.doc)) && <span className="note" style={{ color: 'var(--red)' }}>Boleta sobre 135 UF (unos {usd(BOLETA_RUT_CENTS)}): el SII exige el RUT del comprador. Selecciona o crea el cliente con su RUT.</span>}</div>
       : <p className="note" style={{ margin: 0 }}>Se emitirá <b>factura</b>{customer ? ' a ' + customer.name : ' a consumidor final'}.</p>)}
     <div className="pms">{methods().map((x) => <button key={x.k} className={'pm' + (x.k === m ? ' on' : '')} onClick={() => pickM(x.k)}>{x.n}</button>)}</div>

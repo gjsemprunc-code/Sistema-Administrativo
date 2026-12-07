@@ -28,6 +28,12 @@ export function rutOk(rut: string) {
 export const rutFormat = (rut: string) => { const s = rut.replace(/[^\dkK]/g, '').toUpperCase(); if (s.length < 2) return rut
   const body = s.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return body + '-' + s.slice(-1) }
 /** Revisa el documento del cliente según el país. Devuelve un aviso o ''. */
+/** Datos del comercio que el proveedor fiscal exige; si falta alguno, las boletas y facturas se rechazan. */
+export const fiscalMissing = (c: { legal_name?: string | null; rif?: string | null; giro?: string | null }) => {
+  const m: string[] = []; if (!c.legal_name?.trim()) m.push('razón social')
+  if (isCL()) { if (!rutOk(c.rif || '')) m.push('RUT válido del comercio'); if (!c.giro?.trim()) m.push('giro') }
+  return m
+}
 export const docWarning = (doc: string) => (isCL() && doc.trim() && !rutOk(doc) ? 'El RUT no es válido: revisa el dígito verificador.' : '')
 
 /** Chile: en boletas sobre 135 UF el SII exige identificar al comprador con su RUT (Ley 21.713).

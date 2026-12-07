@@ -5,7 +5,7 @@ import { ROLES } from '../../lib/format'
 import { audit } from '../../lib/data'
 import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } from '../../ui/kit'
 import UserMenus from '../../ui/UserMenus'
-import { cfg, isCL } from '../../lib/country'
+import { cfg, isCL, docWarning, fiscalMissing } from '../../lib/country'
 
 export default function Config() {
   const { me, refresh } = useSession(); const c = me!.company!; const toast = useToast()
@@ -14,14 +14,14 @@ export default function Config() {
   const save = async () => {
     const iva = parseFloat(f.iva), md = parseFloat(f.max_discount)
     if (isNaN(iva) || iva < 0 || iva > 100) return toast('El IVA debe estar entre 0 y 100'); if (isNaN(md) || md < 0 || md > 100) return toast('El descuento máximo debe estar entre 0 y 100')
-    if (!f.name.trim()) return toast('Escribe el nombre del comercio'); setBusy(true)
+    if (!f.name.trim()) return toast('Escribe el nombre del comercio'); if (docWarning(f.rif)) return toast('RUT del comercio: ' + docWarning(f.rif)); setBusy(true)
     const ir = parseFloat(f.igtf_rate); if (!(ir >= 0 && ir <= 10)) { toast('El porcentaje del IGTF debe estar entre 0 y 10'); setBusy(false); return }
     try { await rpc('update_settings', { p: { ...f, igtf_rate: ir, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
   }
   return <div className="cols">
     <div className="panel"><h3>Datos del comercio</h3><div className="fgrid">
       <Field label="Nombre" id="cf-n"><input id="cf-n" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-      <Field label={cfg().idShort} id="cf-r"><input id="cf-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
+      <Field label={cfg().idShort} id="cf-r"><input id="cf-r" placeholder={cfg().idPlaceholder} value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} />{docWarning(f.rif) && <span className="note" style={{ color: 'var(--red)' }}>{docWarning(f.rif)}</span>}</Field>
       <Field label="Teléfono" id="cf-p"><input id="cf-p" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
       <Field label="Dirección" id="cf-a"><input id="cf-a" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
       <Field label="Prefijo de documentos" id="cf-x"><input id="cf-x" maxLength={4} value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value.toUpperCase() })} /></Field></div>
@@ -32,6 +32,7 @@ export default function Config() {
         <Field label="Comuna" id="cf-co"><input id="cf-co" maxLength={60} value={f.comuna} onChange={(e) => setF({ ...f, comuna: e.target.value })} /></Field></>}
       <Field label="Ciudad" id="cf-ci"><input id="cf-ci" maxLength={60} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field></div>
       <p className="note" style={{ marginTop: 8 }}>Emisión de documentos fiscales: <b>{c.fiscal_provider === 'simulador' ? 'modo de prueba (simulador, sin validez tributaria)' : c.fiscal_provider === 'simulador_caida' ? 'modo de prueba con el proveedor caído (para probar la contingencia)' : c.fiscal_provider ? c.fiscal_provider : 'desactivada'}</b>. La activa el proveedor del sistema.</p>
+      {c.fiscal_provider && fiscalMissing(c).length > 0 && <p className="note" id="cf-falta" style={{ marginTop: 6, color: 'var(--red)' }}><b>Las boletas y facturas se están rechazando:</b> falta {fiscalMissing(c).join(', ')}. Complétalo arriba y guarda; después reintenta los documentos rechazados desde Ventas.</p>}
       {isCL() && !c.fiscal_provider && <p className="note" style={{ marginTop: 6, color: 'var(--red)' }}>Recuerda: el SII exige boleta electrónica en <b>todas</b> las ventas, también las pagadas con tarjeta (Res. Ex. N.º 12 de 2025). Mientras la emisión no esté activada en Administrativo, el comprobante del sistema no reemplaza a la boleta: emítela con tu sistema autorizado o pide la activación al proveedor.</p>}
       <h3 style={{ marginTop: 16 }}>Impuestos y ventas</h3><div className="fgrid">
       <Field label="IVA general (%) · pon 0 si no cobras IVA" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
