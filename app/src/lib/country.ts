@@ -40,6 +40,8 @@ export const idFmt = (doc?: string | null) => {
   const s = doc.replace(/[.\s-]/g, '').toUpperCase(), b = s.slice(0, -1)
   return b.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + s.slice(-1)
 }
+/** Diferencia de caja que se considera cuadrada: en Chile el efectivo se redondea a la decena (Ley 20.956), no hay monedas de $1 ni $5. */
+export const cashTol = () => (isCL() ? 10 : 0.01)
 export const docWarning = (doc: string) => (isCL() && doc.trim() && !rutOk(doc) ? 'El RUT no es válido: revisa el dígito verificador.' : '')
 
 /** Chile: en boletas sobre 135 UF el SII exige identificar al comprador con su RUT (Ley 21.713).

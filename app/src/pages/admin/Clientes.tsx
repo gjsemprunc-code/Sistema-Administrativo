@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, fdate } from '../../lib/format'
 import { methods, M, curWord, type Method } from '../../lib/pos'
-import { cfg, docWarning, idFmt } from '../../lib/country'
+import { cfg, docWarning, idFmt, isCL } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import FiscalFields, { emptyFiscal, fiscalRow } from '../../ui/FiscalFields'
 
@@ -63,7 +63,7 @@ function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => v
       <div className="kpi"><small>Total comprado</small><span className="num">{usd(data.sales.reduce((a, s) => a + Number(s.total), 0))}</span><em>{data.sales.length} compras recientes</em></div></div>
     {data.bal > 0 && <><div className="fgrid" style={{ alignItems: 'end' }}>
       <Field label="Método del abono" id="rc-m"><select id="rc-m" value={m} onChange={(e) => setM(e.target.value as Method)}>{methods().filter((x) => x.k !== 'credito').map((x) => <option key={x.k} value={x.k}>{x.n}</option>)}</select></Field>
-      <Field label={`Monto en ${curWord(m)}`} id="rc-a"><input id="rc-a" type="number" min={0} step="0.01" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} /></Field></div>
+      <Field label={`Monto en ${curWord(m)}`} id="rc-a"><input id="rc-a" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={amt} onChange={(e) => setAmt(e.target.value)} /></Field></div>
       <div className="tools"><button className="btn" onClick={pay} disabled={busy}>Registrar abono</button>{wa && <a className="btn" style={{ background: '#128c4a', display: 'inline-grid', placeItems: 'center', textDecoration: 'none' }} href={wa} target="_blank" rel="noopener noreferrer">Cobrar por WhatsApp</a>}</div></>}
     {admin && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={onEdit}>Editar datos del cliente</button>}
     <h3 style={{ margin: '4px 0 0' }}>Historial</h3>
@@ -74,7 +74,7 @@ function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => v
 
 function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onClose: () => void; onDone: () => void }) {
   const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'; const toast = useToast()
-  const [f, setF] = useState({ name: k?.name || '', doc: k?.doc || '', phone: k?.phone || '', list: k?.price_list || 'detal', limit: k?.credit_limit ? (k.credit_limit / 100).toFixed(2) : '' }); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal(k as any))
+  const [f, setF] = useState({ name: k?.name || '', doc: k?.doc || '', phone: k?.phone || '', list: k?.price_list || 'detal', limit: k?.credit_limit ? (k.credit_limit / 100).toFixed(isCL() ? 0 : 2) : '' }); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal(k as any))
   const save = async () => {
     if (!f.name.trim()) return toast('Escribe el nombre')
     if (docWarning(f.doc)) return toast(docWarning(f.doc))   // Chile: un RUT mal escrito no sirve para boleta nominativa ni factura
@@ -92,7 +92,7 @@ function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onC
     <Field label="Teléfono" id="nk-p"><input id="nk-p" type="tel" maxLength={20} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
     <FiscalFields f={fx} set={setFx} prefix="nk" />
     {admin && <><Field label="Lista de precios" id="nk-l"><select id="nk-l" value={f.list} onChange={(e) => setF({ ...f, list: e.target.value })}>{co.price_lists.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></Field>
-      <Field label="Límite de crédito ($, vacío = sin límite)" id="nk-lim"><input id="nk-lim" type="number" min={0} step="0.01" inputMode="decimal" value={f.limit} onChange={(e) => setF({ ...f, limit: e.target.value })} /></Field></>}</div>
+      <Field label="Límite de crédito ($, vacío = sin límite)" id="nk-lim"><input id="nk-lim" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.limit} onChange={(e) => setF({ ...f, limit: e.target.value })} /></Field></>}</div>
     {!admin && <p className="note">La lista de precios y el límite de crédito los asigna el administrador.</p>}
     <button className="btn big" onClick={save} disabled={busy}>Guardar cliente</button></Modal>
 }

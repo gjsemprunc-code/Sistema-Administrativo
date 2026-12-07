@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, fdate } from '../../lib/format'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
-import { cfg, docWarning, idFmt } from '../../lib/country'
+import { cfg, docWarning, idFmt, isCL } from '../../lib/country'
 
 async function load() {
   const [pu, su, pr, co] = await Promise.all([
@@ -48,7 +48,7 @@ export default function Compras() {
 function NewPurchase({ data, onClose, onDone }: { data: any; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const prods = data.products.filter((p: any) => p.active)
   const [sup, setSup] = useState(data.suppliers[0].id); const [doc, setDoc] = useState(''); const [paid, setPaid] = useState(false)
-  const [pid, setPid] = useState(prods[0]?.id || ''); const [qty, setQty] = useState(''); const [cost, setCost] = useState(() => ((prods[0]?.cost || 0) / 100).toFixed(2))
+  const [pid, setPid] = useState(prods[0]?.id || ''); const [qty, setQty] = useState(''); const [cost, setCost] = useState(() => ((prods[0]?.cost || 0) / 100).toFixed(isCL() ? 0 : 2))
   const [lines, setLines] = useState<{ product_id: string; name: string; qty: number; cost: number }[]>([]); const [busy, setBusy] = useState(false)
   const total = lines.reduce((a, l) => a + Math.round(l.qty * l.cost), 0)
   const addLine = () => { const q = parseFloat(qty), c = Math.round((parseFloat(cost) || 0) * 100); if (!(q > 0)) return toast('Escribe la cantidad'); if (c < 0) return toast('El costo no puede ser negativo')
@@ -60,9 +60,9 @@ function NewPurchase({ data, onClose, onDone }: { data: any; onClose: () => void
     <div className="fgrid"><Field label="Proveedor" id="pu-s"><select id="pu-s" value={sup} onChange={(e) => setSup(e.target.value)}>{data.suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       <Field label="Nº factura del proveedor" id="pu-d"><input id="pu-d" value={doc} onChange={(e) => setDoc(e.target.value)} /></Field></div>
     <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid">
-      <Field label="Producto" id="pl-p" full><select id="pl-p" value={pid} onChange={(e) => { setPid(e.target.value); const p = prods.find((x: any) => x.id === e.target.value); setCost(((p?.cost || 0) / 100).toFixed(2)) }}>{prods.map((p: any) => <option key={p.id} value={p.id}>{p.code} · {p.name} (hay {Number(p.stock)})</option>)}</select></Field>
+      <Field label="Producto" id="pl-p" full><select id="pl-p" value={pid} onChange={(e) => { setPid(e.target.value); const p = prods.find((x: any) => x.id === e.target.value); setCost(((p?.cost || 0) / 100).toFixed(isCL() ? 0 : 2)) }}>{prods.map((p: any) => <option key={p.id} value={p.id}>{p.code} · {p.name} (hay {Number(p.stock)})</option>)}</select></Field>
       <Field label="Cantidad" id="pl-q"><input id="pl-q" type="number" min={1} step="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
-      <Field label="Costo unitario ($)" id="pl-c"><input id="pl-c" type="number" min={0} step="0.01" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field></div>
+      <Field label={isCL() ? 'Costo unitario neto ($)' : 'Costo unitario ($)'} id="pl-c"><input id="pl-c" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={cost} onChange={(e) => setCost(e.target.value)} /></Field></div>
       <button className="btn ghost" style={{ marginTop: 10 }} onClick={addLine}>Agregar a la compra</button></div>
     <table><tbody>{lines.map((l, i) => <tr key={i}><td>{l.name}</td><td className="r">{l.qty} × {usd(l.cost)}</td><td className="r"><b>{usd(Math.round(l.qty * l.cost))}</b></td><td className="r"><button className="link" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Quitar</button></td></tr>)}
       {!lines.length && <tr><td className="empty">Agrega los productos que llegaron.</td></tr>}</tbody></table>

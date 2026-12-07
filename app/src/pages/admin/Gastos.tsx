@@ -1,3 +1,4 @@
+import { isCL } from '../../lib/country'
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { usd, fdate } from '../../lib/format'
@@ -39,7 +40,7 @@ function NewExpense({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   return <Modal title="Registrar gasto" onClose={onClose}><div className="fgrid">
     <Field label="Categoría" id="ex-c"><select id="ex-c" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{EXPENSE_CATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
     <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{methods().filter((m) => m.k !== 'credito').map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></Field>
-    <Field label={`Monto en ${curWord(f.method as Method)}`} id="ex-a"><input id="ex-a" type="number" min={0} step="0.01" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+    <Field label={`Monto en ${curWord(f.method as Method)}`} id="ex-a"><input id="ex-a" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
     <Field label="Descripción" id="ex-d"><input id="ex-d" maxLength={80} placeholder="Ej.: alquiler de noviembre" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
     <p className="note">Los gastos pagados desde la caja los registra el cajero en su turno; aquí van los pagados por banco o fuera de la caja.</p>
     <button className="btn big" onClick={save} disabled={busy}>Guardar gasto</button></Modal>
