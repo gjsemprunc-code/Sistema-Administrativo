@@ -62,11 +62,11 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   if (fm.length) A.push(['red', `Faltan datos fiscales (${fm.join(', ')}): las boletas y facturas se rechazarán hasta completarlos`, 'Completar', () => go('config')])
   if (rej) A.push(['red', `${rej} documento${rej > 1 ? 's' : ''} fiscal${rej > 1 ? 'es' : ''} rechazado${rej > 1 ? 's' : ''}: revisa los datos y reintenta`, 'Ver ventas', () => go('ventas')])
   if (pen) A.push(['tag', `${pen} documento${pen > 1 ? 's' : ''} fiscal${pen > 1 ? 'es' : ''} pendiente${pen > 1 ? 's' : ''} de emitir hace más de 10 minutos`, 'Ver ventas', () => go('ventas')])
-  if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
+  if (data.unv) A.push(['pri', `${data.unv} pago${data.unv > 1 ? 's' : ''} con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
   const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= cashTol() || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
-  if (dif) A.push(['red', `${dif} turnos cerraron con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
+  if (dif) A.push(['red', `${dif} turno${dif > 1 ? 's' : ''} ${dif > 1 ? 'cerraron' : 'cerró'} con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
   const old = data.shifts.filter((s) => s.status === 'abierto' && Date.now() - new Date(s.opened_at).getTime() > 12 * 36e5).length
-  if (old) A.push(['red', `${old} turnos llevan más de 12 horas abiertos`, 'Ver turnos', () => go('caja')])
+  if (old) A.push(['red', `${old} turno${old > 1 ? 's llevan' : ' lleva'} más de 12 horas abierto${old > 1 ? 's' : ''}`, 'Ver turnos', () => go('caja')])
   const act = data.prods.filter((p) => p.active), out = act.filter((p) => +p.stock <= 0).length, low = act.filter((p) => +p.stock > 0 && +p.stock <= +p.min_stock).length
   if (out || low) A.push(['red', [out && `${out} agotados`, low && `${low} por agotarse`].filter(Boolean).join(' y '), 'Ver inventario', () => go('inventario')])
   const over = data.custs.filter((k) => +k.credit_limit > 0 && (data.bal.get(k.id) || 0) > +k.credit_limit).length
