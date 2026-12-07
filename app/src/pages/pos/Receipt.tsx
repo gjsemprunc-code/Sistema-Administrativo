@@ -9,7 +9,7 @@ import { isCL, cfg, grossOf } from '../../lib/country'
 import ReturnModal from './Return'
 
 async function loadSale(id: string) {
-  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total), fiscal_documents(*)').eq('id', id).single()
+  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total,fiscal_documents(*)), fiscal_documents(*)').eq('id', id).single()
   if (error) throw new Error(error.message)
   return data as any
 }
@@ -36,6 +36,8 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
 
   return <Modal title={'Documento ' + s.number} onClose={onClose} wide={mode === 'carta'}>
     {fd && <FiscalStatus fd={fd} admin={me!.role === 'admin'} onChange={reload} />}
+    {(s.credit_notes || []).map((n: any) => { const nf = (n.fiscal_documents || [])[0] as FD | undefined
+      return nf ? <FiscalStatus key={nf.id} fd={nf} label={n.number} admin={me!.role === 'admin'} onChange={reload} /> : null })}
     {mode === 'ticket' ? <div className="inv-doc ticket">
       <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {co.rif}<br />{co.address}</div><hr />
       {docTitle} {fd?.folio ? 'Nº ' + fd.folio : s.number}<br />{fd && <>Venta {s.number}{fd.control_number ? ' · Control ' + fd.control_number : ''}<br /></>}{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${k.doc || ''}` : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />
@@ -78,10 +80,10 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
 type FD = { id: string; doc_type: 'boleta' | 'factura' | 'nota_credito'; status: 'pendiente' | 'aceptado' | 'rechazado' | 'anulado'; provider: string; folio: number | null; control_number: string | null; error: string | null; response?: any }
 
 /** Estado del documento fiscal de la venta: emitiendo, aceptado (modo prueba o real) o rechazado con reintento. */
-function FiscalStatus({ fd, admin, onChange }: { fd: FD; admin: boolean; onChange: () => void }) {
+function FiscalStatus({ fd, admin, onChange, label }: { fd: FD; admin: boolean; onChange: () => void; label?: string }) {
   const toast = useToast(); const [busy, setBusy] = useState(false)
   const run = async (fn: string) => { setBusy(true); try { const r = await rpc(fn, { p_doc: fd.id }); toast(r.status === 'aceptado' ? 'Documento aceptado' : r.status === 'rechazado' ? 'Rechazado: ' + r.error : 'Documento en proceso'); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
-  const name = fd.doc_type === 'boleta' ? 'Boleta' : fd.doc_type === 'factura' ? 'Factura' : 'Nota de crédito'
+  const name = (fd.doc_type === 'boleta' ? 'Boleta' : fd.doc_type === 'factura' ? 'Factura' : 'Nota de crédito') + (label ? ' ' + label : '')
   return <div className={'fiscal-st ' + fd.status}>
     {fd.status === 'aceptado' && <span><b>{name} emitida</b>{fd.folio ? ' · folio ' + fd.folio : ''}{fd.control_number ? ' · control ' + fd.control_number : ''}</span>}
     {fd.status === 'pendiente' && <span><b>Emitiendo {name.toLowerCase()}…</b> {fd.error ? fd.error : 'Si no hay conexión con el proveedor, se reintenta sola.'}</span>}
