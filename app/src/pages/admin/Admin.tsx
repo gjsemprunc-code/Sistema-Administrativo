@@ -1,4 +1,4 @@
-import { fiscalMissing } from '../../lib/country'
+import { fiscalMissing, cashTol } from '../../lib/country'
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
@@ -63,7 +63,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   if (rej) A.push(['red', `${rej} documento${rej > 1 ? 's' : ''} fiscal${rej > 1 ? 'es' : ''} rechazado${rej > 1 ? 's' : ''}: revisa los datos y reintenta`, 'Ver ventas', () => go('ventas')])
   if (pen) A.push(['tag', `${pen} documento${pen > 1 ? 's' : ''} fiscal${pen > 1 ? 'es' : ''} pendiente${pen > 1 ? 's' : ''} de emitir hace más de 10 minutos`, 'Ver ventas', () => go('ventas')])
   if (data.unv) A.push(['pri', `${data.unv} pagos con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
-  const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= 0.01 || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
+  const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= cashTol() || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
   if (dif) A.push(['red', `${dif} turnos cerraron con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
   const old = data.shifts.filter((s) => s.status === 'abierto' && Date.now() - new Date(s.opened_at).getTime() > 12 * 36e5).length
   if (old) A.push(['red', `${old} turnos llevan más de 12 horas abiertos`, 'Ver turnos', () => go('caja')])
