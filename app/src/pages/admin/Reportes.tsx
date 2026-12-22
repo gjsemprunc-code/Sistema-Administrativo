@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { rpc } from '../../lib/supabase'
+import { sb, rpc } from '../../lib/supabase'
 import { canSee, can } from '../../lib/menus'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
@@ -18,12 +18,13 @@ async function load(from: string, to: string) {
   return rpc<{ sales: any[]; credits: any[]; purchases: any[]; expenses: any[]; expenses_blocked?: boolean; fiscal?: any[]; shifts: any[]; users: any[]; customers: any[]; suppliers: any[]; branches?: any[] }>('report_range', { p_from: a, p_to: b })
 }
 async function loadNow() {
-  const r = await rpc<{ products: any[]; customers: any[]; stock?: any[]; warehouses?: any[] }>('report_now')
-  return { stock: r.stock || [], warehouses: r.warehouses || [], products: r.products.map((x) => ({ ...x, cost: Number(x.cost) || 0 })), customers: r.customers.map((x) => ({ ...x, balance: Number(x.balance) || 0 })) }
+  const [r, pu] = await Promise.all([rpc<{ products: any[]; customers: any[]; stock?: any[]; warehouses?: any[] }>('report_now'),
+    sb.from('purchases').select('number,total,paid,due_date,created_at,suppliers(name,rif,credit_days)').neq('status', 'pagada').limit(2000)])
+  return { payables: (pu.data || []) as any[], stock: r.stock || [], warehouses: r.warehouses || [], products: r.products.map((x) => ({ ...x, cost: Number(x.cost) || 0 })), customers: r.customers.map((x) => ({ ...x, balance: Number(x.balance) || 0 })) }
 }
 
 const LIST: [string, string, boolean?][] = [['dia', 'Ventas por día'], ['producto', 'Por producto'], ['metodo', 'Por método de pago'], ['vendedor', 'Por vendedor'], ['libro', 'Libro de ventas'], ['utilidad', 'Utilidad neta'],
-  ['gastos', 'Gastos'], ['compras', 'Compras'], ['turnos', 'Turnos y diferencias'], ['descuentos', 'Descuentos'], ['sucursal', 'Por sucursal'], ['inventario', 'Inventario valorizado', true], ['cobrar', 'Cuentas por cobrar', true], ['fiscal', 'Documentos fiscales']]
+  ['gastos', 'Gastos'], ['compras', 'Compras'], ['turnos', 'Turnos y diferencias'], ['descuentos', 'Descuentos'], ['sucursal', 'Por sucursal'], ['inventario', 'Inventario valorizado', true], ['cobrar', 'Cuentas por cobrar', true], ['pagar', 'Cuentas por pagar', true], ['fiscal', 'Documentos fiscales']]
 
 function build(k: string, d: any, now: any, rate: number): Rep {
   const uname = (id: string) => d?.users.find((u: any) => u.id === id)?.name || '—'
@@ -82,6 +83,13 @@ function build(k: string, d: any, now: any, rate: number): Rep {
     case 'cobrar': return { cols: ['Cliente', cfg().idShort, 'Teléfono', 'Plazo', 'Saldo $', 'Por vencer', 'Vencido 1–30 días', '31–60', '61–90', 'Más de 90', ...(isCL() ? [] : ['Saldo Bs'])], money: [4, 5, 6, 7, 8, 9], sum: [4, 5, 6, 7, 8, 9],
       rows: (now?.customers || []).filter((c: any) => c.balance > 0).sort((a: any, b: any) => (b.d1_30 + b.d31_60 + b.d61_90 + b.d90) - (a.d1_30 + a.d31_60 + a.d61_90 + a.d90) || b.balance - a.balance)
         .map((c: any) => [c.name, idFmt(c.doc) || '—', c.phone || '—', c.credit_days ? c.credit_days + ' días' : 'sin plazo', c.balance, +c.por_vencer || 0, +c.d1_30 || 0, +c.d31_60 || 0, +c.d61_90 || 0, +c.d90 || 0, ...(isCL() ? [] : ['Bs ' + num(c.balance / 100 * rate)])]) }
+    case 'pagar': { const today = new Date().toLocaleDateString('en-CA'), day = (s: string) => Math.floor((new Date(today + 'T12:00').getTime() - new Date(s + 'T12:00').getTime()) / 864e5)
+      const g: Record<string, any> = {}
+      for (const p of now?.payables || []) { const k = p.suppliers?.name || '—', b = Number(p.total) - Number(p.paid || 0), late = p.due_date ? day(p.due_date) : 0
+        const x = g[k] ||= [k, idFmt(p.suppliers?.rif) || '—', p.suppliers?.credit_days ? p.suppliers.credit_days + ' días' : 'al contado', 0, 0, 0, 0, 0, 0, 0]
+        x[3]++; x[4] += b; x[late <= 0 ? 5 : late <= 30 ? 6 : late <= 60 ? 7 : late <= 90 ? 8 : 9] += b }
+      return { cols: ['Proveedor', cfg().idShort, 'Plazo', 'Facturas', 'Saldo', 'Por vencer', 'Vencido 1–30 días', '31–60', '61–90', 'Más de 90'], money: [4, 5, 6, 7, 8, 9], sum: [3, 4, 5, 6, 7, 8, 9],
+        rows: Object.values(g).sort((a: any, b: any) => (b[6] + b[7] + b[8] + b[9]) - (a[6] + a[7] + a[8] + a[9]) || b[4] - a[4]) } }
   }
   return { cols: [], money: [], sum: [], rows: [] }
 }
@@ -112,7 +120,7 @@ export default function Reportes() {
   const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
     downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await logExport(`el reporte ${title} a Excel (CSV)`, rep.rows.length); toast('Descargando ' + title) }
   return <>
-    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider) && (id !== 'sucursal' || multi) && (costs || !['utilidad', 'inventario'].includes(id))).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
+    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'pagar' || (costs && canSee(me, 'compras'))) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider) && (id !== 'sucursal' || multi) && (costs || !['utilidad', 'inventario'].includes(id))).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
     <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
       <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>

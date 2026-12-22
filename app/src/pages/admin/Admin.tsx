@@ -30,21 +30,22 @@ export function RateModal({ onClose }: { onClose: () => void }) {
 /** Inicio del administrador: alertas de lo que hay que atender, indicadores, 14 días y más vendidos. */
 async function loadInicio() {
   const since = new Date(); since.setDate(since.getDate() - 30); since.setHours(0, 0, 0, 0); const wk = new Date(Date.now() - 7 * 864e5).toISOString()
-  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis, late, odue] = await Promise.all([
+  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis, late, odue, pay] = await Promise.all([
     fetchAll(() => sb.from('sales').select('created_at,total,sale_items(name,qty,price)').gte('created_at', since.toISOString())),
     fetchAll(() => sb.from('credit_notes').select('created_at,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
     sb.from('payments').select('id,sales!inner(created_at)', { count: 'exact', head: true }).in('method', ['pm', 'zelle', 'pos']).eq('verified', false).gte('sales.created_at', wk),
     sb.from('shifts').select('status,opened_at,closed_at,expected,counted').or(`status.eq.abierto,closed_at.gte.${wk}`),
     sb.from('products').select('id,stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
-    sb.from('purchases').select('total').eq('status', 'pendiente'),
+    sb.from('purchases').select('total,paid').neq('status', 'pagada'),
     sb.from('fiscal_documents').select('status,created_at').in('status', ['rechazado', 'pendiente']).limit(500),
     sb.from('sales').select('id', { count: 'exact', head: true }).gte('delay_hours', 24).gte('received_at', wk),
     rpc<{ overdue: number }[]>('customer_overdues').catch(() => []),
+    sb.from('purchases').select('total,paid,due_date').neq('status', 'pagada').not('due_date', 'is', null),
   ])
   // con varias sucursales, el aviso de existencia baja se da por la bodega de venta (principal) de cada sucursal
   const whs = ((await sb.from('warehouses').select('id,branches!inner(name,is_main,active)').eq('is_main', true).eq('branches.active', true)).data || []) as any[]
   const ws = whs.length > 1 ? await fetchAll<{ product_id: string; warehouse_id: string; qty: number }>(() => sb.from('product_stock').select('product_id,warehouse_id,qty').in('warehouse_id', whs.map((w) => w.id))) : []
-  return { odue: odue as { overdue: number }[], whs, ws, fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
+  return { pay: (pay.data || []) as any[], odue: odue as { overdue: number }[], whs, ws, fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
 }
 
 export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string) => void }) {
@@ -55,7 +56,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   const net = (f: (t: string) => boolean) => data.sales.filter((s: any) => f(s.created_at)).reduce((a: number, s: any) => a + +s.total, 0) - data.ncs.filter((n: any) => f(n.created_at)).reduce((a: number, n: any) => a + +n.total, 0)
   const isMonth = (t: string) => new Date(t).getMonth() === now.getMonth() && new Date(t).getFullYear() === now.getFullYear()
   const today = net((t) => dk(t) === dk(now)), month = net(isMonth), nToday = data.sales.filter((s: any) => dk(s.created_at) === dk(now)).length
-  const recv = [...data.bal.values()].reduce((a, b) => a + Math.max(0, b), 0), payable = data.pend.reduce((a, p) => a + +p.total, 0)
+  const recv = [...data.bal.values()].reduce((a, b) => a + Math.max(0, b), 0), payable = data.pend.reduce((a, p) => a + +p.total - +(p.paid || 0), 0)
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); return { d, v: net((t) => dk(t) === dk(d)) } }); const mx = Math.max(1, ...days.map((x) => x.v))
   const top: Record<string, number> = {}; data.sales.filter((s: any) => isMonth(s.created_at)).forEach((s: any) => s.sale_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) + Math.round(+i.qty * +i.price)))
   data.ncs.filter((n: any) => isMonth(n.created_at)).forEach((n: any) => n.credit_note_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) - Math.round(+i.qty * +i.price)))
@@ -70,6 +71,10 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   if (data.late) A.push(['red', `${data.late} venta${data.late > 1 ? 's llegaron' : ' llegó'} con más de 24 horas de atraso en los últimos 7 días: un equipo estuvo sin internet y sus documentos fiscales se emitieron tarde`, 'Ver ventas', () => go('ventas')])
   if (data.unv) A.push(['pri', `${data.unv} pago${data.unv > 1 ? 's' : ''} con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
   const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= cashTol() || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
+  { const today = new Date().toLocaleDateString('en-CA'), in7 = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA'), b = (x: any) => Number(x.total) - Number(x.paid || 0)
+    const vl = data.pay.filter((x) => x.due_date < today), vs = data.pay.filter((x) => x.due_date >= today && x.due_date <= in7)
+    if (vl.length) A.push(['red', `${vl.length} compra${vl.length > 1 ? 's' : ''} a proveedores vencida${vl.length > 1 ? 's' : ''} por ${usd(vl.reduce((a, x) => a + b(x), 0))}`, 'Ver compras', () => go('compras')])
+    if (vs.length) A.push(['tag', `${vs.length} compra${vs.length > 1 ? 's vencen' : ' vence'} en los próximos 7 días (${usd(vs.reduce((a, x) => a + b(x), 0))})`, 'Ver compras', () => go('compras')]) }
   if (data.odue.length) A.push(['red', `${data.odue.length} cliente${data.odue.length > 1 ? 's tienen' : ' tiene'} deuda vencida por ${usd(data.odue.reduce((a, x) => a + Number(x.overdue), 0))}`, 'Ver clientes', () => go('clientes')])
   if (dif) A.push(['red', `${dif} turno${dif > 1 ? 's' : ''} ${dif > 1 ? 'cerraron' : 'cerró'} con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
   const old = data.shifts.filter((s) => s.status === 'abierto' && Date.now() - new Date(s.opened_at).getTime() > 12 * 36e5).length
@@ -83,7 +88,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   } else stockAlert((p) => +p.stock, '')
   const over = data.custs.filter((k) => +k.credit_limit > 0 && (data.bal.get(k.id) || 0) > +k.credit_limit).length
   if (over) A.push(['red', `${over} clientes pasaron su límite de crédito`, 'Ver clientes', () => go('clientes')])
-  if (data.pend.length) A.push(['tag', `${data.pend.length} compras pendientes de pago a proveedores`, 'Ver compras', () => go('compras')])
+  if (data.pend.length) A.push(['tag', `${data.pend.length} compra${data.pend.length > 1 ? 's' : ''} con saldo por pagar a proveedores (${usd(payable)})`, 'Ver compras', () => go('compras')])
   return <>
     {A.length ? <div className="panel" style={{ marginBottom: 16 }}><h3>Para atender hoy</h3><div className="blist">{A.map((a, i) => <div key={i} className="mh" style={{ gap: 10, flexWrap: 'wrap' }}><span><span className={'badge ' + a[0]}>!</span> {a[1]}</span><button className="btn sm ghost" onClick={a[3]}>{a[2]}</button></div>)}</div></div>
       : <div className="pstat okk" style={{ marginBottom: 16 }}>Todo en orden: no hay pendientes que atender hoy.</div>}

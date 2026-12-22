@@ -1,0 +1,22 @@
+RESULTADO:
+compra a 30 días: vence en 30 días, estado pendiente
+vencimiento indicado: 7 días
+pagada al registrar: pagada, pagado 1000, vence —
+proveedor de contado: vencimiento ninguno
+pago $20: parcial, saldo 3000
+Pago Móvil sin referencia: Escribe la referencia del pago (mínimo 4 caracteres)
+Bs 1.000 a tasa 100: saldo 2000, tasa guardada 100.0000
+pagar de más: El pago supera el saldo de la compra C-00001 ($20.00)
+del efectivo sin turno: No tienes un turno abierto: desmarca «Salió del efectivo de mi turno»
+completa: pagada, pagos 3
+compra ya pagada: La compra C-00001 ya está pagada
+crédito de la casa: Monto inválido
+supervisor no paga: OK
+supervisor ve pagos: 0
+caja sin suficiente: No hay suficiente efectivo en caja (10.00)
+Pago Móvil de la caja: Solo los pagos en efectivo salen de la caja del turno
+$8 del turno: parcial, retiro Pago a proveedor · Pago de la compra C-00002 a Distribuidora 30 días, caja esperada 2.00
+marcar como pagada: pagada, pagado 2000/2000, pago sin detalle 1200
+admin ve pagos: 5
+Chile: abono $4.000 de $10.000, saldo 600000, parcial
+registro: Pagó $20.00 de la compra C-00001 a Distribuidora 30 días (Efectivo $) · saldo $30.00 / Pagó $10.00 de la compra C-00001 a Distribuidora 30 días (Pago Móvil, ref. 123456) · saldo $20.00 / Pagó $20.00 de la compra C-00001 a Distribuidora 30 días (Efectivo $) · quedó pagada / Pagó $8.00 de la compra C-00002 a Distribuidora 30 días (Efectivo $, del efectivo del turno) · saldo $12.00 / Marcó como pagada la compra C-00002 (pagó el saldo de $12.00)
