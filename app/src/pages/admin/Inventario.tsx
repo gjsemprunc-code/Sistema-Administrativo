@@ -95,7 +95,8 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     margin: (() => { const m = p ? markupOf(p.prices.detal || 0, p.cost || 0) : null; return m == null ? '' : pct1(m) })() })
   const iva = Number(co.iva)
   type F = typeof f
-  const priceChanged = !!p && (cents(f.cost) !== (p.cost || 0) || co.price_lists.some((l) => netOf(cents(f.prices[l.key]), f.taxable, iva) !== (p.prices[l.key] || 0)))
+  const [init] = useState(f)
+  const priceChanged = !!p && (f.cost !== init.cost || f.taxable !== init.taxable || co.price_lists.some((l) => f.prices[l.key] !== init.prices[l.key]))
   // Lo último que escribieron (el % o el precio detal) manda: al cambiar el costo o el IVA se recalcula el otro.
   const [lock, setLock] = useState<'margin' | 'price'>('price')
   const withPrice = (n: F): F => { const c = cents(n.cost), m = parseFloat(n.margin.replace(',', '.')); return c > 0 && n.margin.trim() !== '' && m > -100 ? { ...n, prices: { ...n.prices, detal: priceFrom(c, m, n.taxable, iva) } } : n }
@@ -108,7 +109,8 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     const bar = f.barcode.replace(/\s/g, '') || null
     if (all.some((x) => x.id !== p?.id && x.code === f.code.trim())) return toast('Ya existe un producto con el código ' + f.code)
     if (bar && all.some((x) => x.id !== p?.id && (x.barcode === bar || x.code === bar))) return toast('Ese código de barras ya está en otro producto')
-    const prices: Record<string, number> = {}; co.price_lists.forEach((l) => { const v = netOf(cents(f.prices[l.key]), f.taxable, Number(co.iva)); if (v > 0) prices[l.key] = v })
+    // una lista que no se tocó conserva su valor exacto (convertir con IVA → neto → con IVA puede mover centavos)
+    const prices: Record<string, number> = {}; co.price_lists.forEach((l) => { const same = p && p.prices[l.key] != null && f.taxable === p.taxable && f.prices[l.key] === init.prices[l.key]; const v = same ? p!.prices[l.key] : netOf(cents(f.prices[l.key]), f.taxable, Number(co.iva)); if (v > 0) prices[l.key] = v })
     const row = { code: f.code.trim(), barcode: bar, name: f.name.trim(), category: f.category.trim() || 'General', taxable: f.taxable, cost: cents(f.cost), prices, min_stock: parseFloat(f.min) || 0 }
     setBusy(true)
     const upd = p && sb.from('products').update(row).eq('id', p.id); if (upd && why.trim()) upd.setHeader('x-motivo', b64(why.trim().slice(0, 300)))
@@ -142,7 +144,7 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     {cents(f.prices.detal) > 0 && (() => { const n = netOf(cents(f.prices.detal), f.taxable, iva), c = cents(f.cost), m = markupOf(n, c)
       return <p className="note" id="ep-gan">{m == null ? 'Escribe el costo y el % de ganancia para calcular el precio detal automáticamente.' : <>Ganancia por unidad: <b>{usd(n - c)}</b> · {pct1(m)}% sobre el costo · {Math.round((n - c) / n * 100)}% del precio de venta{isCL() ? ' (montos netos, sin IVA)' : ''}</>}</p> })()}
     <button className="btn big" onClick={save} disabled={busy}>Guardar producto</button>
-    {p && <div style={{ marginTop: 14 }}><button type="button" className="link" onClick={() => setHist(!hist)}>{hist ? 'Ocultar historial de cambios' : 'Ver historial de precios y cambios'}</button>{hist && <div style={{ marginTop: 8 }}><Activity entity="producto" entityId={p.id} limit={50} /></div>}</div>}</Modal>
+    {p && <div style={{ marginTop: 14 }}><button type="button" className="link" onClick={() => setHist(!hist)}>{hist ? 'Ocultar historial de cambios' : 'Ver historial de precios y cambios'}</button>{hist && <div style={{ marginTop: 8 }}><Activity entity="producto" entityId={p.id} limit={50} grossIva={isCL() && p.taxable ? iva : undefined} /></div>}</div>}</Modal>
 }
 
 function AdjustModal({ p, onClose, onDone }: { p: P; onClose: () => void; onDone: () => void }) {

@@ -26,7 +26,9 @@ export function fmtVal(k: string, v: any): string {
 export const FILTERS: [string, string][] = [['', 'Todo'], ['producto', 'Productos y precios'], ['comercio', 'Configuración'], ['usuario', 'Usuarios y permisos'], ['cliente', 'Clientes'], ['exportacion', 'Exportaciones']]
 
 /** Lista del registro. Con entityId muestra solo un registro (ej. el historial de un producto). */
-export default function Activity({ entity, entityId, limit = 200, filters }: { entity?: string; entityId?: string; limit?: number; filters?: boolean }) {
+export default function Activity({ entity, entityId, limit = 200, filters, grossIva }: { entity?: string; entityId?: string; limit?: number; filters?: boolean; grossIva?: number }) {
+  // Chile: los precios se guardan netos; en el historial de un producto gravado se muestran con IVA, como se escriben
+  const show = (k: string, v: any) => fmtVal(k, grossIva != null && k.startsWith('precio_') && typeof v === 'number' ? Math.round(v * (1 + grossIva / 100) / 100) * 100 : v)
   const [kind, setKind] = useState(entity || '')
   const { data, error } = useLoad(async () => {
     const [rows, users] = await Promise.all([
@@ -43,10 +45,10 @@ export default function Activity({ entity, entityId, limit = 200, filters }: { e
         <div className="act-h"><b>{r.action}</b><span className="sub">{fdate(r.created_at)} {ftime(r.created_at)} · {r.user_id ? data.names.get(r.user_id) || 'Usuario' : 'Sistema'}</span></div>
         {r.changes && Object.keys(r.changes).length > 0 && <div className="act-c">{Object.entries(r.changes).map(([k, v]) =>
           v && typeof v === 'object' && 'despues' in v
-            ? <span key={k}>{label(k)}: {v.antes === null || v.antes === undefined ? <b>{fmtVal(k, v.despues)}</b> : <><s>{fmtVal(k, v.antes)}</s> → <b>{fmtVal(k, v.despues)}</b></>}</span>
+            ? <span key={k}>{label(k)}: {v.antes === null || v.antes === undefined ? <b>{show(k, v.despues)}</b> : <><s>{show(k, v.antes)}</s> → <b>{show(k, v.despues)}</b></>}</span>
             : <span key={k}>{label(k)}: <b>{fmtVal(k, v)}</b></span>)}</div>}
         {r.reason && <div className="act-r">Motivo: {r.reason}</div>}
       </li>)}</ul>}
-    {data && entity === 'producto' && isCL() && <p className="note">Precios y costos sin IVA (netos).</p>}
+    {data && isCL() && (entity === 'producto' || !entity || kind === 'producto') && <p className="note">{grossIva != null ? 'Precios con IVA incluido; el costo es neto (sin IVA).' : 'Precios y costos sin IVA (netos).'}</p>}
   </>
 }
