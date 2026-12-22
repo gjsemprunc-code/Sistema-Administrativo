@@ -1,0 +1,6 @@
+RESULTADO:
+admin no cambia el menú: OK
+admin no edita companies directo: OK
+guardado (filtra inválidos y duplicados): {"admin": ["inicio", "vender"], "empleado": ["vender"]}
+exige al menos una sección: OK
+todo habilitado = null

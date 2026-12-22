@@ -1,0 +1,10 @@
+RESULTADO:
+admin limita a su vendedor: OK
+admin no limita a otro admin: OK
+admin no cambia su propio menú: OK
+no toca usuarios de B: OK
+whoami del vendedor trae: ["vender", "ventas"]
+vendedor no se desbloquea: OK
+super bloquea a un admin: ["inicio", "reportes", "vender"]
+exige al menos una sección: OK
+al cambiar de rol se restablece: null

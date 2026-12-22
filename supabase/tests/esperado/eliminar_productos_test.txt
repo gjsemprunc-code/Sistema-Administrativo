@@ -1,0 +1,8 @@
+RESULTADO:
+vendedor no puede: OK
+resultado {"images": ["<id>/x.png"], "deleted": 2, "deactivated": 1} (esperado deleted 2, deactivated 1, 1 foto)
+borrados quedan: 0 (esperado 0)
+movimientos del borrado: 0 (esperado 0)
+vendido desactivado: 1 (esperado 1)
+otra empresa intacto: 1 (esperado 1)
+auditoría: 1 (esperado 1)

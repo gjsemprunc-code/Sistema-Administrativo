@@ -1,0 +1,7 @@
+RESULTADO:
+habilitado: admin ve gastos 2, registra gasto: OK, reporte con 3 gastos, bloqueado=false
+bloqueado: admin ve 2 (solo los suyos)
+no registra gastos del comercio: OK
+retiro de turno: Abre tu turno para registrar retiros
+reporte con 0 gastos, bloqueado=true
+vendedor ve sus retiros: 1

@@ -1,0 +1,17 @@
+RESULTADO:
+solo Vender: ve productos 1, clientes 1, abre turno y vende: OK, ve ventas: 1 (solo la suya), ítems: 1, saldo al vender: OK, crea cliente: OK
+lista de saldos (Clientes): 0
+no cierra caja sin Caja: OK
+no registra abonos sin Clientes: OK
+solo Caja: ve productos 0
+no vende sin Vender: OK
+ve su turno: 1, calcula su caja: OK
+admin solo Inicio: ve ventas 2, costos 0, movimientos 0
+no ajusta inventario: OK
+no crea productos: OK
+no cambia configuración: OK
+no crea usuarios: OK
+no cambia claves: OK
+editó clientes: 0
+admin solo Ventas: ve ventas 2, productos 0, abonos 0
+con Usuarios crea usuarios: OK, con Configuración guarda: OK, costos para precios: 1, ajuste de precios: 1, ventas: 0

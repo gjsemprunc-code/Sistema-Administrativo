@@ -1,0 +1,7 @@
+RESULTADO:
+vendedor: vender=true clientes=true compras=false reportes=false config=false
+vendedor ve proveedores: 0 (esperado 0)
+vendedor solo con Vender: vender=true inventario=false
+admin: compras=true reportes=true inexistente=false
+admin ve proveedores: 1 (esperado 1)
+admin con menú del comercio limitado: compras=false ventas=true

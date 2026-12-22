@@ -1,0 +1,12 @@
+RESULTADO:
+sin emisión activa: tipo nota, documento ninguno
+boleta sin datos fiscales del comercio: rechazado (Falta la razón social del comercio (Configuración → Datos fiscales))
+factura sin cliente rechazada: OK
+factura sin giro ni dirección rechazada: OK
+reintento tras completar datos: aceptado, folio 1
+factura a Constructora Andes: aceptado, folio 1
+nota de crédito: aceptado, folio 1, referencia a factura
+RUT inválido en factura rechazado: OK
+Venezuela: tipo factura sin razón social: rechazado
+vendedor de Venezuela ve documentos de Chile: 0
+Venezuela con razón social (tarea programada): aceptado, número de control 00-00000001

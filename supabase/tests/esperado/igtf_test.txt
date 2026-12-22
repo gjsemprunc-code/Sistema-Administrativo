@@ -1,0 +1,7 @@
+RESULTADO:
+por defecto: 3 %
+$10 pagado con billete de $20 al 3 %: IGTF 30 (esperado 30)
+al 2 %: IGTF 20 (esperado 20)
+pago exacto $10,20 al 2 %: IGTF 20 (esperado 20)
+15 % rechazado: OK
+vendedor no lo cambia: OK

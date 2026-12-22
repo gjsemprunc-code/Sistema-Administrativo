@@ -1,0 +1,10 @@
+RESULTADO:
+vendedor no sube fotos: OK
+admin sube foto en su carpeta: OK
+no sube en otro comercio: OK
+asigna la foto: true
+no toca productos de B: OK
+archivo inexistente rechazado: OK
+ruta de otro producto rechazada: OK
+sin Inventario no cambia fotos: OK
+vendedor ve la foto en el producto: true

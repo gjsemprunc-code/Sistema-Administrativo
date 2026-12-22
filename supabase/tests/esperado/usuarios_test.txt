@@ -1,0 +1,13 @@
+RESULTADO:
+admin edita nombre de su vendedor: OK
+admin no cambia roles: OK
+admin no edita usuarios de B: OK
+admin no borra usuarios de B: OK
+usuario con movimientos no se borra: OK
+admin borra vendedor sin movimientos: OK
+perfil borrado: true
+cuenta borrada: true
+actividad conservada: Cambió su contraseña [t.u.e2]
+vendedor no edita usuarios: OK
+super cambia rol: OK
+super no se modifica a sí mismo: OK

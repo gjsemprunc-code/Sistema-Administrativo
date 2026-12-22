@@ -46,11 +46,22 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 `app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30), `admin-gestion` (39), `sin-conexion` (17) y `sin-conexion-rechazo` (4). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
 
 ## Cómo probar la base de datos
+**Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 18 baterías en
+una base Supabase temporal con las 26 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
+`supabase/tests/esperado/`; si una comprobación cambia, la prueba falla y muestra la línea exacta.
+
+**En tu equipo (necesita Docker y la CLI de Supabase):**
+```bash
+supabase init --force && supabase db start
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/tests/ci/semilla.sql
+python3 scripts/pruebas_bd.py                # compara con lo esperado
+python3 scripts/pruebas_bd.py --actualizar   # solo si el cambio de resultado es intencional; revisar el diff antes de subirlo
+```
+
+**Contra la base real (solo lectura en la práctica: cada batería se deshace sola):**
 ```bash
 python3 scripts/sql.py supabase/tests/rls_test.sql
-python3 scripts/sql.py supabase/tests/funciones_test.sql
 ```
-Ambas terminan con un error intencional que contiene los resultados y deshace todos los cambios.
 
 ## Seguridad
 Ninguna clave se guarda en este repositorio. Las claves de Supabase se configuran como variables de entorno o secretos.

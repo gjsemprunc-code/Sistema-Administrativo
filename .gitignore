@@ -7,3 +7,9 @@ dist/
 !.env.example
 __pycache__/
 *.pyc
+
+# Supabase local (generado por "supabase init" / "supabase db start")
+supabase/.temp/
+supabase/.branches/
+supabase/config.jsonc
+supabase/config.toml

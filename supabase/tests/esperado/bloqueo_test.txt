@@ -1,0 +1,11 @@
+RESULTADO:
+habilitado: ve compras 1, reporte trae compras 1, productos con costo 100
+bloqueado: ve compras 0, proveedores 0
+no crea proveedores: OK
+no registra compras: OK (No tienes permiso para esta acción)
+no marca pagadas: OK
+reporte bloqueado: OK
+inventario valorizado bloqueado: OK
+comercio sin Compras: ve compras 0, reporte sí, sin compras: 0
+vendedor sin reportes: OK
+super ve compras: 1

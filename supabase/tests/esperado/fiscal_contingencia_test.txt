@@ -1,0 +1,8 @@
+RESULTADO:
+la venta se registra igual: BC-000001
+proveedor caído: pendiente (El proveedor no responde (caída simulada). Se reintentará solo.)
+intentos 1, próximo intento programado: true
+la tarea respeta la espera (intentos sigue en 1)
+2.º intento fallido: espera ~2 min
+vuelve el proveedor: aceptado, control 00-00000001, intentos 3
+reporte trae 1 documento(s), estado aceptado

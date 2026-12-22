@@ -1,0 +1,8 @@
+RESULTADO:
+admin con código, sin ponerlo: ve productos 0, whoami responde (para pedir el código): true
+sin código no cambia nada: OK
+con el código: ve productos 1
+admin sin verificación activa: ve productos 1
+super sin código: ve comercios 0
+super sin código no crea comercios: OK
+super con código: ve el comercio 1

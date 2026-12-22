@@ -1,0 +1,6 @@
+RESULTADO:
+vendedor 1 ve 2 ventas, de otros: 1 (solo la del cliente), pagos 2, ítems 2
+ventas sin cliente de otro vendedor: 0
+sin Clientes ve 1 venta (la suya), pagos 1
+vendedor 2 ve 2 ventas
+administrador ve 3 ventas y 3 pagos

@@ -1,0 +1,37 @@
+RESULTADO
+comercio creado, clave de 10 caracteres
+prefijo saneado: FT
+usuario duplicado rechazado: OK
+usuario Auth confirmado con identidad: 1, correo test.ferre.ventas@usuarios.cajaclara.invalid
+admin no crea administradores: OK
+admin no crea comercios: OK
+sin turno no vende: OK
+IVA: sub 640 iva 102 total 742 (esperado 640/102/742)
+existencia aceite: 12.000 (esperado 12)
+IGTF billete $20: igtf 30 vuelto 984 (esperado 30/984)
+IGTF parcial $5: igtf 15 (esperado 15)
+Pago Móvil sin referencia rechazado: OK
+pago insuficiente rechazado: OK
+descuento combinado sobre el tope rechazado: OK
+descuento 10%: sub 216 desc 24 (esperado 216/24)
+vendedor con lista mayor forzada cobra detal: 120 (esperado 120)
+crédito sin cliente rechazado: OK
+deuda tras crédito: 986 (esperado 986)
+límite de crédito respetado: OK
+sin existencia rechazado: OK
+reenvío no duplica: true
+numeración consecutiva: FT-000001,FT-000002,FT-000003,FT-000004,FT-000005,FT-000006,FT-000007
+devolución con clave incorrecta rechazada: OK
+retiro mayor al efectivo rechazado: OK
+caja esperada $34.86 Bs 2355.00
+vendedor no ajusta inventario: OK
+venta a crédito no reintegra efectivo: OK
+nota NC-FT-00001, deuda queda 0, venta devuelta
+no se devuelve dos veces: OK
+compra C-00001, costo harina 100
+pagos verificados: 1
+movimientos de inventario: 9
+registros de actividad: 16
+nueva clave generada (10 car.)
+comercio suspendido no opera: OK
+whoami suspendido: nulo

@@ -1,0 +1,12 @@
+RESULTADO:
+vendedor no sube logo: OK
+vendedor no cambia logo: OK
+adminA sube en su carpeta: OK
+adminA no sube en B: OK
+adminA no sube fuera de carpetas: OK
+adminA asigna su logo: OK
+adminA no toca logo de B: OK
+archivo inexistente rechazado: OK
+ruta inválida rechazada: OK
+whoami trae logo: <id>/logo-2.png
+super asigna logo a B: OK

@@ -1,0 +1,24 @@
+RESULTADO
+vendedorA ve productos: 1
+vendedorA ve productos de B: 0
+vendedorA ve comercios: 1
+vendedorA ve registro: 0
+vendedorA no lee costos: OK
+vendedorA no crea productos: OK
+vendedorA no cambia existencia: OK
+vendedorA crea cliente sin crédito: OK
+vendedorA no asigna crédito: OK
+vendedorA no escribe en B: OK
+saldo de cliente de otro comercio bloqueado: OK
+saldos visibles (solo su comercio): 2
+registro no se borra: OK
+adminA ve productos: 1
+adminA ve costos de: 1
+adminA ve registro: 1
+adminA modificó en B: 0 filas
+existencia solo por movimientos: OK
+adminA no cambia su plan: OK
+adminA no se sube de rol: OK
+super ve comercios: 2
+suspendido ve productos: 0
+anónimo sin acceso: OK
