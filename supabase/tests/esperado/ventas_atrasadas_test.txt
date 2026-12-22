@@ -1,0 +1,6 @@
+RESULTADO:
+venta en línea: atraso 0.00 h, llegada registrada: true
+venta sin conexión de hace 30 h: atraso 30.00 h, fecha de la venta conservada: true
+el administrador cuenta (≥24 h, 7 días): 1, ≥12 h: 2
+venta de hace 8 días rechazada: Fecha de la venta fuera de rango
+la llegada no se puede editar desde la aplicación: OK

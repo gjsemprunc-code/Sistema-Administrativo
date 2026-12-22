@@ -30,7 +30,7 @@ export function RateModal({ onClose }: { onClose: () => void }) {
 /** Inicio del administrador: alertas de lo que hay que atender, indicadores, 14 días y más vendidos. */
 async function loadInicio() {
   const since = new Date(); since.setDate(since.getDate() - 30); since.setHours(0, 0, 0, 0); const wk = new Date(Date.now() - 7 * 864e5).toISOString()
-  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis] = await Promise.all([
+  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis, late] = await Promise.all([
     fetchAll(() => sb.from('sales').select('created_at,total,sale_items(name,qty,price)').gte('created_at', since.toISOString())),
     fetchAll(() => sb.from('credit_notes').select('created_at,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
     sb.from('payments').select('id,sales!inner(created_at)', { count: 'exact', head: true }).in('method', ['pm', 'zelle', 'pos']).eq('verified', false).gte('sales.created_at', wk),
@@ -38,8 +38,9 @@ async function loadInicio() {
     sb.from('products').select('stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
     sb.from('purchases').select('total').eq('status', 'pendiente'),
     sb.from('fiscal_documents').select('status,created_at').in('status', ['rechazado', 'pendiente']).limit(500),
+    sb.from('sales').select('id', { count: 'exact', head: true }).gte('delay_hours', 24).gte('received_at', wk),
   ])
-  return { fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
+  return { fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
 }
 
 export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string) => void }) {
@@ -62,6 +63,7 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   if (fm.length) A.push(['red', `Faltan datos fiscales (${fm.join(', ')}): las boletas y facturas se rechazarán hasta completarlos`, 'Completar', () => go('config')])
   if (rej) A.push(['red', `${rej} documento${rej > 1 ? 's' : ''} fiscal${rej > 1 ? 'es' : ''} rechazado${rej > 1 ? 's' : ''}: revisa los datos y reintenta`, 'Ver ventas', () => go('ventas')])
   if (pen) A.push(['tag', `${pen} documento${pen > 1 ? 's' : ''} fiscal${pen > 1 ? 'es' : ''} pendiente${pen > 1 ? 's' : ''} de emitir hace más de 10 minutos`, 'Ver ventas', () => go('ventas')])
+  if (data.late) A.push(['red', `${data.late} venta${data.late > 1 ? 's llegaron' : ' llegó'} con más de 24 horas de atraso en los últimos 7 días: un equipo estuvo sin internet y sus documentos fiscales se emitieron tarde`, 'Ver ventas', () => go('ventas')])
   if (data.unv) A.push(['pri', `${data.unv} pago${data.unv > 1 ? 's' : ''} con referencia por verificar contra el banco`, 'Ir a conciliación', () => go('caja')])
   const dif = data.shifts.filter((s) => s.status === 'cerrado' && s.counted && (Math.abs(+s.counted.usd - +s.expected.usd) >= cashTol() || Math.abs(+s.counted.ves - +s.expected.ves) >= 0.01)).length
   if (dif) A.push(['red', `${dif} turno${dif > 1 ? 's' : ''} ${dif > 1 ? 'cerraron' : 'cerró'} con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])

@@ -268,3 +268,7 @@ label.btn{display:inline-grid;place-items:center}
 .activity .act-c{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}
 .activity .act-c s{color:var(--muted,#6b7280)}
 .activity .act-r{margin-top:4px;font-size:13px;font-style:italic}
+/* ventas sin enviar hace 12 h o más */
+.agebar{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:14px}
+.agebar.red{background:#fee2e2;border-color:#dc2626;color:#7f1d1d}
+@media print{.agebar{display:none}}

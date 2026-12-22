@@ -68,6 +68,10 @@ addEventListener('online', () => { state.online = true; emit(); syncNow() })
 addEventListener('offline', () => { state.online = false; emit() })
 setInterval(() => { if (navigator.onLine !== state.online) { state.online = navigator.onLine; emit() } syncNow() }, 20000)
 
+/** Horas desde la venta más antigua que sigue sin enviarse en este equipo (0 si no hay). */
+export const pendingHours = (s: { pending: Pending[] }, now = Date.now()) =>
+  s.pending.length ? Math.max(0, (now - Math.min(...s.pending.map((p) => new Date(p.created_at).getTime()))) / 36e5) : 0
+
 export function useSync() {
   const [s, setS] = useState(state)
   useEffect(() => { subs.add(setS); setS(state); return () => { subs.delete(setS) } }, [])

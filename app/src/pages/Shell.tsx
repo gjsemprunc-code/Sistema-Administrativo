@@ -3,6 +3,7 @@ import { useSession } from '../lib/session'
 import { ROLES, num } from '../lib/format'
 import { Brand, CoLogo } from '../ui/kit'
 import NetStatus from '../ui/NetStatus'
+import PendingAge from '../ui/PendingAge'
 import { useSync } from '../lib/offline'
 import { canSee } from '../lib/menus'
 
@@ -28,7 +29,7 @@ export default function Shell({ views, onRate }: { views: View[]; onRate: () => 
     </aside>
     <div>
       <div className="topbar"><h1>{v.label}</h1>{c && <NetStatus />}{c && c.country !== 'CL' && <button className="rate" onClick={onRate} title={c.rate_auto ? 'Tasa oficial BCV, se actualiza sola' : 'Tasa puesta a mano'}>Tasa: Bs {num(c.rate)}{c.rate_auto === false && <small> · manual</small>}</button>}</div>
-      <main className="main">{v.render()}<footer className="pagefoot"><Brand /></footer></main>
+      <main className="main">{c && <PendingAge />}{v.render()}<footer className="pagefoot"><Brand /></footer></main>
     </div>
   </div>
 }
