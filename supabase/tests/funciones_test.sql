@@ -24,6 +24,9 @@ begin
   insert into public.products(company_id,code,name,cost,prices,taxable,stock) values (c,'1000','Martillo',520,'{"detal":850,"mayor":748}',true,25) returning id into p1;
   insert into public.products(company_id,code,name,cost,prices,taxable,stock) values (c,'1001','Aceite',255,'{"detal":320,"mayor":282}',true,14) returning id into p2;
   insert into public.products(company_id,code,name,cost,prices,taxable,stock) values (c,'1002','Harina',92,'{"detal":120,"mayor":106}',false,38) returning id into p3;
+  -- desde la aplicación la existencia inicial entra por ajuste (030): el producto se crea en 0
+  r := r || ' | producto creado con existencia queda en: ' || (select stock from public.products where id = p1);
+  perform public.adjust_stock(p1, 'in', 25, 'Existencia inicial'); perform public.adjust_stock(p2, 'in', 14, 'Existencia inicial'); perform public.adjust_stock(p3, 'in', 38, 'Existencia inicial');
   insert into public.customers(company_id,name,doc,price_list,credit_limit) values (c,'Ramón Díaz','V-9876543','detal',2000) returning id into k;
   begin perform public.create_user(c, 'Intruso', 'test.ferre.admin2', 'admin'); r := r || ' | ADMIN CREÓ ADMIN'; exception when others then r := r || ' | admin no crea administradores: OK'; end;
   begin perform public.create_company('{"name":"X","admin_name":"X","admin_username":"test.xx"}'); r := r || ' | ADMIN CREÓ COMERCIO'; exception when others then r := r || ' | admin no crea comercios: OK'; end;

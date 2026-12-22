@@ -15,15 +15,26 @@ import FiscalFields, { emptyFiscal, fiscalRow } from '../../ui/FiscalFields'
 type Held = { id: string; payload: { lines: Line[]; customer: string | null; list: string; sd: number }; created_at: string }
 
 async function load(uid: string) {
-  const [p, k, s, h] = await Promise.all([
+  const [p, k, s, h, loc] = await Promise.all([
     sb.from('products').select('id,code,barcode,name,category,prices,taxable,stock,min_stock,image_path,active').eq('active', true).order('name'),
     sb.from('customers').select('id,name,doc,phone,price_list,credit_limit,address,comuna,city,email,giro').order('name'),
     sb.from('shifts').select('id,opened_at').eq('user_id', uid).eq('status', 'abierto').maybeSingle(),
     sb.from('held_sales').select('id,payload,created_at').eq('user_id', uid).order('created_at'),
+    rpc<Loc>('my_location').catch(() => null),
   ])
   for (const r of [p, k, s, h]) if (r.error) throw new Error(r.error.message)
-  return { products: p.data as Product[], customers: k.data as Customer[], shift: s.data as { id: string } | null, held: h.data as Held[] }
+  // existencia de la bodega de la sucursal del usuario (no el total del comercio)
+  let prods = p.data as Product[]
+  if (loc?.warehouse_id) {
+    const st = await sb.from('product_stock').select('product_id,qty').eq('warehouse_id', loc.warehouse_id)
+    if (st.error) throw new Error(st.error.message)
+    const q = new Map((st.data as { product_id: string; qty: number }[]).map((x) => [x.product_id, Number(x.qty)]))
+    prods = prods.map((x) => ({ ...x, stock: q.get(x.id) ?? 0 }))
+  }
+  return { loc, products: prods, customers: k.data as Customer[], shift: s.data as { id: string } | null, held: h.data as Held[] }
 }
+
+type Loc = { branch_id: string; branch: string; warehouse_id: string; warehouse: string; branches: number }
 
 export default function Vender() {
   const { me, refresh } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
@@ -83,6 +94,7 @@ export default function Vender() {
 
   return <div className="sell">
     <div>
+      {data.loc && data.loc.branches > 1 && <p className="note" style={{ margin: '0 0 8px' }}>Vendes en <b>{data.loc.branch}</b> · la existencia es la de {data.loc.warehouse}</p>}
       <div className="tools"><input ref={qRef} className="search" placeholder="Escanea o escribe el código o nombre y presiona Enter…" value={q} autoComplete="off" aria-label="Buscar producto"
         onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} /></div>
       <div className="chips" style={{ marginBottom: 12 }}>{['todos', ...cats].map((x) => <button key={x} className={'chip' + (cat === x ? ' on' : '')} onClick={() => setCat(x)}>{x === 'todos' ? 'Todos' : x}</button>)}</div>

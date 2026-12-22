@@ -7,6 +7,7 @@ import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } fro
 import UserMenus from '../../ui/UserMenus'
 import Activity from '../../ui/Activity'
 import PayMethods from '../../ui/PayMethods'
+import Branches from '../../ui/Branches'
 import { cfg, isCL, docWarning, fiscalMissing, idFmt } from '../../lib/country'
 
 export default function Config() {
@@ -53,6 +54,7 @@ export default function Config() {
       <p className="note">Cada cliente tiene su lista asignada en Clientes. Los precios de cada producto se editan en Inventario.</p>
       <h3 style={{ marginTop: 16 }}>Plan</h3><p className="note">Plan <b>{c.plan}</b>. Próximo documento con prefijo <b>{c.prefix}</b>. Para cambiar de plan o agregar administradores, contacta a soporte.</p></div>
     <div className="panel"><h3>Métodos de pago</h3><PayMethods /></div>
+    <div className="panel"><h3>Sucursales y bodegas</h3><Branches /></div>
     <div className="panel" style={{ gridColumn: '1/-1' }}><h3>Registro de actividad</h3><p className="note">Cambios de precios, costos, configuración, usuarios y clientes, y las exportaciones de datos: quién, cuándo, el valor anterior y el nuevo.</p><Activity filters limit={150} /></div>
     {list && <NewList onClose={() => setList(false)} onDone={async () => { setList(false); await refresh() }} />}
     {bulk && <BulkPrices onClose={() => setBulk(false)} />}
@@ -90,14 +92,17 @@ function BulkPrices({ onClose }: { onClose: () => void }) {
 // ---------------- usuarios del comercio ----------------
 export function Usuarios() {
   const { me } = useSession(); const c = me!.company!; const toast = useToast()
-  const { data, error, reload } = useLoad(async () => { const r = await sb.from('profiles').select('id,name,username,role,active,must_change_password,menus').eq('company_id', c.id).order('name'); if (r.error) throw new Error(r.error.message); return r.data as any[] }, [])
+  const { data, error, reload } = useLoad(async () => { const r = await sb.from('profiles').select('id,name,username,role,active,must_change_password,menus,branch_id').eq('company_id', c.id).order('name'); if (r.error) throw new Error(r.error.message); return r.data as any[] }, [])
+  const { data: brs } = useLoad(async () => ((await sb.from('branches').select('id,name,is_main,active').eq('active', true).order('is_main', { ascending: false }).order('name')).data || []) as { id: string; name: string }[], [])
   const [nu, setNu] = useState(false); const [cred, setCred] = useState<any>(null); const [busy, setBusy] = useState(false); const [mu, setMu] = useState<string | null>(null)
   if (!data) return <Loading error={error} />
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); reload() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <>
     <div className="tools"><button className="btn" onClick={() => setNu(true)}>+ Vendedor</button><span className="note">Los administradores los crea el proveedor del sistema.</span></div>
-    <div className="scroll"><table><thead><tr><th>Nombre</th><th>Rol</th><th>Usuario</th><th>Estado</th><th /></tr></thead><tbody>
+    <div className="scroll"><table><thead><tr><th>Nombre</th><th>Rol</th><th>Usuario</th>{brs && brs.length > 1 && <th>Sucursal</th>}<th>Estado</th><th /></tr></thead><tbody>
       {data.map((u) => <tr key={u.id}><td><b>{u.name}</b>{u.must_change_password && <><br /><span className="sub">Debe cambiar su contraseña</span></>}</td><td>{ROLES[u.role]}</td><td><code>{u.username}</code></td>
+        {brs && brs.length > 1 && <td><select className="inp" style={{ width: 'auto' }} aria-label={'Sucursal de ' + u.name} value={u.branch_id || ''} disabled={busy}
+          onChange={(e) => act(() => rpc('set_user_branch', { p_user: u.id, p_branch: e.target.value }), 'Sucursal de ' + u.name + ' actualizada')}>{brs.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></td>}
         <td>{u.active ? <span className="badge ok">Activo</span> : <span className="badge red">Inactivo</span>}</td>
         <td className="r">{u.role === 'empleado' && <><button className="btn sm ghost" onClick={() => setMu(u.id)}>Menú</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); setCred({ name: u.name, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
           <button className="btn sm ghost" disabled={busy} onClick={() => act(() => rpc('set_user_active', { p_user: u.id, p_active: !u.active }), u.active ? 'Usuario desactivado: ya no puede entrar' : 'Usuario activado')}>{u.active ? 'Desactivar' : 'Activar'}</button></>}</td></tr>)}</tbody></table></div>

@@ -7,7 +7,7 @@ import { MENU_OPTS, ALL_MENUS, type Menus } from '../../lib/menus'
 import UserMenus from '../../ui/UserMenus'
 import { COUNTRIES, type Country } from '../../lib/country'
 
-type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus; show_receipt: boolean; country: Country; fiscal_provider: string | null }
+type Co = { id: string; name: string; business_type: string; rif: string; plan: string; status: string; created_at: string; prefix: string; logo_path: string | null; menus: Menus; show_receipt: boolean; max_branches?: number; country: Country; fiscal_provider: string | null }
 type Prof = { id: string; company_id: string | null; role: string; name: string; username: string; active: boolean; must_change_password: boolean; menus: string[] | null }
 type Cred = { company: string; list: { name: string; role: string; username: string; password: string }[] }
 
@@ -17,7 +17,7 @@ const stBadge = (s: string) => s === 'activo' ? <span className="badge ok">Activ
 
 async function loadAll() {
   const [c, p, s, n, l] = await Promise.all([
-    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus,show_receipt,country,fiscal_provider').order('created_at'),
+    sb.from('companies').select('id,name,business_type,rif,plan,status,created_at,prefix,logo_path,menus,show_receipt,country,fiscal_provider,max_branches').order('created_at'),
     sb.from('profiles').select('id,company_id,role,name,username,active,must_change_password,menus').order('name'),
     sb.from('sales').select('company_id,total').gte('created_at', monthStart()),
     sb.from('credit_notes').select('company_id,total').gte('created_at', monthStart()),
@@ -127,7 +127,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
 }
 
 function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; profiles: Prof[]; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
-  const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false, country: (co.country || 'VE') as Country, fiscal_provider: co.fiscal_provider || '' })
+  const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false, country: (co.country || 'VE') as Country, fiscal_provider: co.fiscal_provider || '', max_branches: String(co.max_branches || 1) })
   const [nu, setNu] = useState<null | { name: string; username: string; role: string }>(null); const [busy, setBusy] = useState(false)
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <Modal title={co.name} onClose={onClose} wide>
@@ -139,10 +139,11 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <Field label="Plan" id="cv-p"><select id="cv-p" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}</option>)}</select></Field>
       <Field label="Tipo" id="cv-t"><input id="cv-t" value={f.business_type} onChange={(e) => setF({ ...f, business_type: e.target.value })} /></Field>
       <Field label="Documentos fiscales" id="cv-fp"><select id="cv-fp" value={f.fiscal_provider} onChange={(e) => setF({ ...f, fiscal_provider: e.target.value })}><option value="">Desactivado (solo nota o comprobante)</option><option value="simulador">Simulador de pruebas (sin validez tributaria)</option><option value="simulador_caida">Simulador con el proveedor caído (probar contingencia)</option></select></Field>
+      <Field label="Sucursales permitidas" id="cv-mb"><input id="cv-mb" type="number" min={1} max={50} step={1} value={f.max_branches} onChange={(e) => setF({ ...f, max_branches: e.target.value })} /></Field>
       <Field label="Después de cada venta" id="cv-sr"><select id="cv-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo</option></select></Field>
     </div>
     <div className="tools">
-      <button className="btn" disabled={busy} onClick={() => { if (f.country !== (co.country || 'VE') && !window.confirm(`¿Cambiar el país a ${COUNTRIES[f.country].name}? Cambian la moneda, los medios de pago y el IVA (${COUNTRIES[f.country].defaultIva} %). Las ventas ya registradas no se modifican.`)) return; act(() => rpc('update_company', { p_id: co.id, p: f }), 'Comercio actualizado') }}>Guardar cambios</button>
+      <button className="btn" disabled={busy} onClick={() => { if (f.country !== (co.country || 'VE') && !window.confirm(`¿Cambiar el país a ${COUNTRIES[f.country].name}? Cambian la moneda, los medios de pago y el IVA (${COUNTRIES[f.country].defaultIva} %). Las ventas ya registradas no se modifican.`)) return; act(() => rpc('update_company', { p_id: co.id, p: { ...f, max_branches: Math.min(50, Math.max(1, parseInt(f.max_branches) || 1)) } }), 'Comercio actualizado') }}>Guardar cambios</button>
       <button className={'btn ' + (co.status === 'activo' ? 'red' : '')} disabled={busy} onClick={() => act(() => rpc('set_company_status', { p_id: co.id, p_status: co.status === 'activo' ? 'suspendido' : 'activo' }), co.status === 'activo' ? 'Acceso suspendido: sus usuarios no podrán entrar' : 'Acceso reactivado')}>{co.status === 'activo' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
     </div>
     <h3 style={{ margin: '4px 0 0' }}>Menú habilitado</h3>

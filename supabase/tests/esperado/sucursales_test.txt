@@ -1,0 +1,28 @@
+RESULTADO:
+al crear el comercio: Sucursal principal (Av. Principal 1) / Bodega principal
+existencia inicial en Bodega principal: 50.000, usuarios en la sucursal principal: 2
+plan de 1 sucursal: Tu plan permite 1 sucursal(es). Para agregar más, contacta a soporte.
+sucursal Centro con Bodega Centro; bodega Depósito en la principal
+tercera sucursal: rechazada
+bodega con nombre repetido: rechazada
+traslado de 20 a Centro: principal 30.000, Centro 20.000, total 50.000
+traslado mayor a lo disponible: En Bodega Centro solo hay 20 de Aceite
+traslado a bodega de otro comercio: rechazado
+el vendedor trabaja en: Centro / Bodega Centro
+vender 25 en Centro: Solo hay 20 disponibles de Aceite
+venta del vendedor: Centro / Bodega Centro, turno en Centro, Centro queda 15.000
+vendedor no traslada: OK
+vendedor no crea sucursales: OK
+escribir existencia directo: bloqueado
+vendedor no crea productos: OK
+producto creado desde la app con existencia 77 queda con 0.000 (la existencia entra por ajuste o compra)
+devolución repone en Bodega Centro: Centro 17.000, principal 29.000
+compra al Depósito: 10.000 (compra registrada en Depósito)
+ajuste del Depósito a 40: 40, movimiento en Depósito
+total = suma de bodegas: true (86.000)
+desactivar bodega con existencia: La bodega todavía tiene existencia: trasládala antes de desactivarla
+desactivar sucursal con usuarios: Hay usuarios asignados a esta sucursal: cámbialos de sucursal antes de desactivarla
+desactivar la principal: La sucursal principal no se puede desactivar
+cambiar de sucursal con turno abierto: Vende tiene un turno abierto: ciérralo antes de cambiarlo de sucursal
+registro de actividad: bodega, sucursal, usuario
+otro comercio ve 0 bodegas y 0 existencias ajenas

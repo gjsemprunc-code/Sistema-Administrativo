@@ -6,15 +6,17 @@ import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { cfg, docWarning, idFmt, isCL } from '../../lib/country'
 
 async function load() {
-  const [pu, su, pr, co] = await Promise.all([
+  const [pu, su, pr, co, wh] = await Promise.all([
     sb.from('purchases').select('id,number,supplier_id,supplier_doc,total,status,created_at').order('created_at', { ascending: false }).limit(300),
     sb.from('suppliers').select('id,name,rif,phone').order('name'),
     sb.from('products').select('id,code,name,stock,active').order('name'),
     rpc<{ id: string; cost: number }[]>('product_costs'),
+    sb.from('warehouses').select('id,name,is_main,active,branches(name,is_main)').eq('active', true),
   ])
   for (const r of [pu, su, pr]) if (r.error) throw new Error(r.error.message)
   const cost = new Map(co.map((c) => [c.id, Number(c.cost)]))
-  return { purchases: pu.data as any[], suppliers: su.data as any[], products: (pr.data as any[]).map((p) => ({ ...p, cost: cost.get(p.id) || 0 })) }
+  const whs = ((wh.data || []) as any[]).sort((a, b) => Number(!!b.branches?.is_main) - Number(!!a.branches?.is_main) || Number(b.is_main) - Number(a.is_main) || a.name.localeCompare(b.name))
+  return { whs, purchases: pu.data as any[], suppliers: su.data as any[], products: (pr.data as any[]).map((p) => ({ ...p, cost: cost.get(p.id) || 0 })) }
 }
 
 export default function Compras() {
@@ -47,18 +49,19 @@ export default function Compras() {
 
 function NewPurchase({ data, onClose, onDone }: { data: any; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const prods = data.products.filter((p: any) => p.active)
-  const [sup, setSup] = useState(data.suppliers[0].id); const [doc, setDoc] = useState(''); const [paid, setPaid] = useState(false)
+  const [sup, setSup] = useState(data.suppliers[0].id); const [doc, setDoc] = useState(''); const [paid, setPaid] = useState(false); const [wh, setWh] = useState<string>(data.whs[0]?.id || '')
   const [pid, setPid] = useState(prods[0]?.id || ''); const [qty, setQty] = useState(''); const [cost, setCost] = useState(() => ((prods[0]?.cost || 0) / 100).toFixed(isCL() ? 0 : 2))
   const [lines, setLines] = useState<{ product_id: string; name: string; qty: number; cost: number }[]>([]); const [busy, setBusy] = useState(false)
   const total = lines.reduce((a, l) => a + Math.round(l.qty * l.cost), 0)
   const addLine = () => { const q = parseFloat(qty), c = Math.round((parseFloat(cost) || 0) * 100); if (!(q > 0)) return toast('Escribe la cantidad'); if (c < 0) return toast('El costo no puede ser negativo')
     const p = prods.find((x: any) => x.id === pid); setLines([...lines, { product_id: pid, name: p.name, qty: q, cost: c }]); setQty('') }
   const save = async () => { if (!lines.length) return toast('Agrega los productos que llegaron'); setBusy(true)
-    try { const r = await rpc('register_purchase', { p: { supplier_id: sup, supplier_doc: doc.trim() || null, paid, items: lines.map(({ product_id, qty, cost }) => ({ product_id, qty, cost })) } }); toast(`Compra ${r.number} guardada: existencia actualizada`); onDone() }
+    try { const r = await rpc('register_purchase', { p: { supplier_id: sup, supplier_doc: doc.trim() || null, paid, warehouse_id: wh || null, items: lines.map(({ product_id, qty, cost }) => ({ product_id, qty, cost })) } }); toast(`Compra ${r.number} guardada: existencia actualizada`); onDone() }
     catch (e: any) { toast(e.message); setBusy(false) } }
   return <Modal title="Registrar compra" onClose={onClose} wide>
     <div className="fgrid"><Field label="Proveedor" id="pu-s"><select id="pu-s" value={sup} onChange={(e) => setSup(e.target.value)}>{data.suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-      <Field label="Nº factura del proveedor" id="pu-d"><input id="pu-d" value={doc} onChange={(e) => setDoc(e.target.value)} /></Field></div>
+      <Field label="Nº factura del proveedor" id="pu-d"><input id="pu-d" value={doc} onChange={(e) => setDoc(e.target.value)} /></Field>
+      {data.whs.length > 1 && <Field label="Recibir en la bodega" id="pu-w"><select id="pu-w" value={wh} onChange={(e) => setWh(e.target.value)}>{data.whs.map((w: any) => <option key={w.id} value={w.id}>{w.name}{w.branches && !w.branches.is_main ? ' · ' + w.branches.name : ''}</option>)}</select></Field>}</div>
     <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid">
       <Field label="Producto" id="pl-p" full><select id="pl-p" value={pid} onChange={(e) => { setPid(e.target.value); const p = prods.find((x: any) => x.id === e.target.value); setCost(((p?.cost || 0) / 100).toFixed(isCL() ? 0 : 2)) }}>{prods.map((p: any) => <option key={p.id} value={p.id}>{p.code} · {p.name} (hay {Number(p.stock)})</option>)}</select></Field>
       <Field label="Cantidad" id="pl-q"><input id="pl-q" type="number" min={1} step="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>

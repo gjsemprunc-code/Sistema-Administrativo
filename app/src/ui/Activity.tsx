@@ -10,7 +10,7 @@ import { useSession } from '../lib/session'
 type Row = { id: number; created_at: string; user_id: string | null; action: string; entity: string | null; entity_id: string | null; changes: Record<string, any> | null; reason: string | null }
 
 const MONEY = /^(costo|precio_|limite_credito)/
-const LABEL: Record<string, string> = { iva: 'IVA', igtf: 'IGTF', igtf_tasa: 'tasa IGTF', rif: isCL() ? 'RUT' : 'RIF', razon_social: 'razón social', descuento_maximo: 'descuento máximo', pais: 'país', emision_fiscal: 'emisión fiscal', listas_de_precios: 'listas de precios', menus: 'menús', tasa_automatica: 'tasa automática', limite_credito: 'límite de crédito', lista_de_precios: 'lista de precios', codigo: 'código', filas: 'filas', pide_referencia: 'pide referencia' }
+const LABEL: Record<string, string> = { iva: 'IVA', igtf: 'IGTF', igtf_tasa: 'tasa IGTF', rif: isCL() ? 'RUT' : 'RIF', razon_social: 'razón social', descuento_maximo: 'descuento máximo', pais: 'país', emision_fiscal: 'emisión fiscal', listas_de_precios: 'listas de precios', menus: 'menús', tasa_automatica: 'tasa automática', limite_credito: 'límite de crédito', lista_de_precios: 'lista de precios', codigo: 'código', filas: 'filas', pide_referencia: 'pide referencia', direccion: 'dirección', telefono: 'teléfono', codigo_sii: 'código SII' }
 const label = (k: string) => LABEL[k] ?? (k.startsWith('precio_') ? 'precio ' + k.slice(7) : k.replace(/_/g, ' '))
 
 /** Valor legible: montos en moneda, sí/no, roles, listas. */
@@ -26,7 +26,7 @@ export function fmtVal(k: string, v: any): string {
   return String(v)
 }
 
-export const FILTERS: [string, string][] = [['', 'Todo'], ['producto', 'Productos y precios'], ['comercio', 'Configuración'], ['usuario', 'Usuarios y permisos'], ['cliente', 'Clientes'], ['metodo_pago', 'Métodos de pago'], ['exportacion', 'Exportaciones']]
+export const FILTERS: [string, string][] = [['', 'Todo'], ['producto', 'Productos y precios'], ['comercio', 'Configuración'], ['usuario', 'Usuarios y permisos'], ['cliente', 'Clientes'], ['metodo_pago', 'Métodos de pago'], ['sucursal', 'Sucursales'], ['bodega', 'Bodegas'], ['exportacion', 'Exportaciones']]
 
 /** Lista del registro. Con entityId muestra solo un registro (ej. el historial de un producto). */
 export default function Activity({ entity, entityId, limit = 200, filters }: { entity?: string; entityId?: string; limit?: number; filters?: boolean }) {

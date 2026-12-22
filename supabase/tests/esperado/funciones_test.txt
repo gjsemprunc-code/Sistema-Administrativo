@@ -3,6 +3,7 @@ comercio creado, clave de 10 caracteres
 prefijo saneado: FT
 usuario duplicado rechazado: OK
 usuario Auth confirmado con identidad: 1, correo test.ferre.ventas@usuarios.cajaclara.invalid
+producto creado con existencia queda en: 0.000
 admin no crea administradores: OK
 admin no crea comercios: OK
 sin turno no vende: OK
@@ -30,8 +31,8 @@ nota NC-FT-00001, deuda queda 0, venta devuelta
 no se devuelve dos veces: OK
 compra C-00001, costo harina 100
 pagos verificados: 1
-movimientos de inventario: 9
-registros de actividad: 22
+movimientos de inventario: 12
+registros de actividad: 25
 nueva clave generada (10 car.)
 comercio suspendido no opera: OK
 whoami suspendido: nulo
