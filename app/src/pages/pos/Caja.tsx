@@ -47,7 +47,7 @@ export default function Caja() {
   const { me } = useSession(); const admin = can(me, 'supervisa'); const toast = useToast(); useCatalog()
   const { data, error, reload } = useLoad(() => load(me!.id, admin), [])
   const [den, setDen] = useState<Record<string, number>>({}); const [other, setOther] = useState<Record<string, string>>({})
-  const [out, setOut] = useState(false); const [force, setForce] = useState<any>(null); const [busy, setBusy] = useState(false)
+  const [out, setOut] = useState(false); const [force, setForce] = useState<any>(null); const [busy, setBusy] = useState(false); const [nota, setNota] = useState('')
   if (!data) return <Loading error={error} />
   const e = data.expected
   const cash = (c: 'usd' | 'ves') => DEN[c].reduce((a, d) => a + d * Math.max(0, den[c + d] || 0), 0)
@@ -58,9 +58,13 @@ export default function Caja() {
   counted.metodos = metodos
   const counting = DEN.usd.some((d) => den['usd' + d]) || DEN.ves.some((d) => den['ves' + d])
   const diff = (r: Row) => { if (r.cash && !counting) return <span className="sub">—</span>; const d = cv(r) - r.exp; return Math.abs(d) < (r.kind === 'usd' ? cashTol() : 0.01) ? <span className="badge ok">{Math.abs(d) >= 0.01 ? 'Cuadra (redondeo)' : 'Cuadra'}</span> : <span className="badge red">{d > 0 ? '+' : ''}{fmtNative(d, r.kind)}</span> }
+  // con diferencia hay que explicarla (el servidor también lo exige)
+  const off = counting && rows.some((r) => Math.abs(cv(r) - r.exp) >= (r.kind === 'usd' ? cashTol() : 0.01))
   const close = async () => {
-    if (!counting) return toast('Cuenta los billetes antes de cerrar'); setBusy(true)
-    try { const r = await rpc('close_shift', { p_counted: counted }); setDen({}); setOther({}); toast(Math.abs(r.diff_usd) < cashTol() && Math.abs(r.diff_ves) < 0.01 ? 'Turno cerrado: la caja cuadra' : 'Turno cerrado con diferencia; el administrador la verá'); reload() }
+    if (!counting) return toast('Cuenta los billetes antes de cerrar')
+    if (off && nota.trim().length < 5) return toast('La caja no cuadra: explica la diferencia antes de cerrar')
+    setBusy(true)
+    try { const r = await rpc('close_shift', { p_counted: { ...counted, ...(off ? { nota: nota.trim() } : {}) } }); setDen({}); setOther({}); setNota(''); toast(Math.abs(r.diff_usd) < cashTol() && Math.abs(r.diff_ves) < 0.01 ? 'Turno cerrado: la caja cuadra' : 'Turno cerrado con diferencia; el administrador la verá'); reload() }
     catch (x: any) { toast(x.message) } finally { setBusy(false) }
   }
   const uname = (id: string) => data.admin?.users.find((u: any) => u.id === id)?.name || (id === me!.id ? me!.name : '—')
@@ -80,6 +84,8 @@ export default function Caja() {
             <td className="r">{r.cash ? <span>{counting ? fmtNative(cv(r), r.kind) : <span className="sub">cuenta billetes</span>}</span>
               : <input className="inp" style={{ width: 120, textAlign: 'right' }} type="number" step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} aria-label={'Contado ' + r.label} value={other[r.key] ?? r.exp.toFixed(isCL() ? 0 : 2)} onChange={(ev) => setOther({ ...other, [r.key]: ev.target.value })} />}</td><td className="r">{diff(r)}</td></tr>)}</tbody></table></div>
           <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'Diferencias menores a $10 en efectivo se toman como redondeo (Ley 20.956). Las transferencias y los pagos con tarjeta se cuadran con el banco en la conciliación.' : 'Las transferencias, los puntos de venta y las divisas digitales se cuadran con el banco en la conciliación.'}</p>
+          {off && <div className="field" style={{ marginTop: 10 }}><label htmlFor="cz-n">La caja no cuadra: explica la diferencia (obligatorio)</label>
+            <textarea id="cz-n" rows={2} maxLength={500} placeholder="Ej.: di vuelto de más; un cliente pagará mañana; faltó registrar un gasto" value={nota} onChange={(ev) => setNota(ev.target.value)} /></div>}
           <button className="btn big" style={{ marginTop: 10 }} onClick={close} disabled={busy}>Cerrar turno</button></div>
       </div>
       <div className="panel" style={{ marginTop: 16 }}><div className="mh"><h3 style={{ margin: 0 }}>Retiros y gastos del turno</h3><button className="btn sm" onClick={() => setOut(true)}>+ Retiro o gasto</button></div>
@@ -92,7 +98,7 @@ export default function Caja() {
         {data.admin.shifts.filter((s: any) => s.status === 'abierto' && s.user_id !== me!.id).map((s: any) => <div key={s.id} className="mh" style={{ margin: '0 0 8px' }}><span><span className="badge tag">En curso</span> {uname(s.user_id)} desde {fdate(s.opened_at)} {ftime(s.opened_at)}</span><button className="btn sm ghost" onClick={() => setForce(s)}>Cerrar turno</button></div>)}
         <div className="scroll"><table><thead><tr><th>Cajero</th><th>Fecha</th><th className="r">{isCL() ? 'Efectivo' : 'Efectivo $'}</th>{!isCL() && <th className="r">Efectivo Bs</th>}</tr></thead><tbody>
           {data.admin.shifts.filter((s: any) => s.status === 'cerrado').map((s: any) => { const d = (k: string) => { const v = Number(s.counted[k]) - Number(s.expected[k]); return Math.abs(v) < (k === 'usd' ? cashTol() : 0.01) ? <span className="badge ok">{Math.abs(v) >= 0.01 ? 'Cuadra (redondeo)' : 'Cuadra'}</span> : <span className="badge red">{v > 0 ? '+' : ''}{fmtNative(v, k as Method)}</span> }
-            return <tr key={s.id}><td>{uname(s.user_id)}{s.closed_by && s.closed_by !== s.user_id && <><br /><span className="sub">cerrado por {uname(s.closed_by)}</span></>}</td><td className="sub">{fdate(s.closed_at)} {ftime(s.opened_at)}–{ftime(s.closed_at)}</td><td className="r">{d('usd')}</td>{!isCL() && <td className="r">{d('ves')}</td>}</tr> })}
+            return <tr key={s.id}><td>{uname(s.user_id)}{s.closed_by && s.closed_by !== s.user_id && <><br /><span className="sub">cerrado por {uname(s.closed_by)}</span></>}{s.note && <><br /><span className="sub">Explicación: {s.note}</span></>}</td><td className="sub">{fdate(s.closed_at)} {ftime(s.opened_at)}–{ftime(s.closed_at)}</td><td className="r">{d('usd')}</td>{!isCL() && <td className="r">{d('ves')}</td>}</tr> })}
           {!data.admin.shifts.some((s: any) => s.status === 'cerrado') && <tr><td colSpan={4} className="empty">Aún no hay turnos cerrados.</td></tr>}</tbody></table></div></div>
       <div className="panel"><h3>Conciliación de pagos (7 días)</h3><p className="note" style={{ marginBottom: 8 }}>{data.admin.pays.filter((x: any) => !x.verified).length} pagos por verificar contra el banco. Marca cada referencia cuando la veas en tu estado de cuenta.</p>
         <div className="scroll" style={{ maxHeight: 420, overflowY: 'auto' }}><table><tbody>{data.admin.pays.map((x: any) => <tr key={x.id}><td><b>{pmName(x.method_id, x.method)}</b> · ref. {x.reference || '—'}<br /><span className="sub">{fdate(x.sales.created_at)} · {x.sales.number}</span></td><td className="r">{fmtNative(Number(x.amount_native), x.method)}</td>
@@ -122,11 +128,15 @@ function OutModal({ onClose, onDone }: { onClose: () => void; onDone: () => void
 
 function ForceClose({ shift, name, onClose, onDone }: { shift: any; name: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const { data: e, error } = useLoad(() => rpc<Record<string, number>>('shift_expected', { p_shift: shift.id }), [shift.id])
-  const [u, setU] = useState<string | null>(null); const [v, setV] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const [u, setU] = useState<string | null>(null); const [v, setV] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [nota, setNota] = useState('')
   if (!e) return <Modal title={'Cerrar turno de ' + name} onClose={onClose}><Loading error={error} /></Modal>
-  const save = async () => { setBusy(true); try { await rpc('force_close_shift', { p_shift: shift.id, p_counted: { usd: parseFloat(u ?? String(e.usd)) || 0, ves: parseFloat(v ?? String(e.ves)) || 0 } }); toast('Turno cerrado'); onDone() } catch (x: any) { toast(x.message) } finally { setBusy(false) } }
+  const cu = parseFloat(u ?? String(e.usd)) || 0, cvs = parseFloat(v ?? String(e.ves)) || 0
+  const off = Math.abs(cu - Number(e.usd)) >= cashTol() || Math.abs(cvs - Number(e.ves || 0)) >= 0.01
+  const save = async () => { if (off && nota.trim().length < 5) return toast('La caja no cuadra: explica la diferencia antes de cerrar')
+    setBusy(true); try { await rpc('force_close_shift', { p_shift: shift.id, p_counted: { usd: cu, ves: cvs, ...(off ? { nota: nota.trim() } : {}) } }); toast('Turno cerrado'); onDone() } catch (x: any) { toast(x.message) } finally { setBusy(false) } }
   return <Modal title={'Cerrar turno de ' + name} onClose={onClose}><p className="note">Cuenta el efectivo que dejó el cajero. {isCL() ? 'Diferencias menores a $10 en efectivo se toman como redondeo (Ley 20.956). Las transferencias y la tarjeta se toman como esperadas.' : 'Pago Móvil, punto y Zelle se toman como esperados.'}</p>
     <table><tbody><tr><td>{isCL() ? 'Efectivo esperado' : 'Efectivo $ esperado'}</td><td className="r">{fmtNative(Number(e.usd), 'usd')}</td><td className="r"><input className="inp" style={{ width: 110, textAlign: 'right' }} type="number" min={0} step="0.01" aria-label="Efectivo $ contado" value={u ?? Number(e.usd).toFixed(isCL() ? 0 : 2)} onChange={(x) => setU(x.target.value)} /></td></tr>
       {!isCL() && <tr><td>Efectivo Bs esperado</td><td className="r">{fmtNative(Number(e.ves), 'ves')}</td><td className="r"><input className="inp" style={{ width: 110, textAlign: 'right' }} type="number" min={0} step="0.01" aria-label="Efectivo Bs contado" value={v ?? Number(e.ves).toFixed(isCL() ? 0 : 2)} onChange={(x) => setV(x.target.value)} /></td></tr>}</tbody></table>
+    {off && <div className="field"><label htmlFor="fc-n">La caja no cuadra: explica la diferencia (obligatorio)</label><textarea id="fc-n" rows={2} maxLength={500} value={nota} onChange={(x) => setNota(x.target.value)} /></div>}
     <button className="btn big" onClick={save} disabled={busy}>Cerrar turno</button></Modal>
 }

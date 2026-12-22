@@ -1,0 +1,11 @@
+RESULTADO:
+esperado efectivo: 30.00
+faltante de $5 sin explicación: La caja no cuadra (efectivo $: faltan 5.00). Escribe una explicación de la diferencia para cerrar el turno
+explicación muy corta: rechazada
+con explicación: cerrado, diferencias "efectivo $: faltan 5.00", nota guardada: Se dio vuelto de más a un cliente
+caja que cuadra: cierra sin explicación, diferencias "", nota vacía
+cierre forzado con diferencia en Bs: La caja no cuadra (efectivo Bs: faltan 10.00). Escribe una explicación de la diferencia para cerrar el turno
+forzado con explicación: La vendedora se fue sin cerrar; faltan Bs 10
+Chile, $5 de redondeo: cierra sin explicación (sin diferencias)
+Chile, faltan $20: La caja no cuadra (efectivo: faltan 20.00). Escribe una explicación de la diferencia para cerrar el turno
+registro de actividad con la explicación: 2

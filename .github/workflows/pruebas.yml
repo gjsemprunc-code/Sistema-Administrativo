@@ -45,7 +45,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.7.0
-      - name: Base temporal con las 32 migraciones
+      - name: Base temporal con las 33 migraciones
         run: |
           supabase init --force
           supabase db start
@@ -55,3 +55,7 @@ jobs:
         run: psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -f supabase/tests/ci/semilla.sql
       - name: Baterías comparadas con el resultado esperado
         run: python3 scripts/pruebas_bd.py
+      - name: Dos cajeros venden la última unidad a la vez (caso QA-005)
+        env:
+          PGPASSWORD: postgres
+        run: python3 scripts/concurrencia.py

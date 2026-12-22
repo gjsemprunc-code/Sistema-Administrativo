@@ -54,7 +54,7 @@ begin
   e := public.shift_expected((select id from public.shifts where user_id = ua and status = 'abierto'));
   r := r||' | caja tipo pos '||(e->>'pos')||' = Punto de venta '||(e->'metodos'->>m_p1::text)||' + Punto Mercantil '||(e->'metodos'->>m_p2::text)
         ||' | Pago Móvil '||(e->'metodos'->>m_pm::text)||', Binance '||(e->'metodos'->>m_bin::text);
-  one := public.close_shift(jsonb_build_object('usd',(e->>'usd')::numeric,'ves',0,'pos',(e->>'pos')::numeric - 50,'metodos',jsonb_build_object(m_p2::text, (e->'metodos'->>m_p2::text)::numeric - 50)));
+  one := public.close_shift(jsonb_build_object('usd',(e->>'usd')::numeric,'ves',0,'pos',(e->>'pos')::numeric - 50,'metodos',jsonb_build_object(m_p2::text, (e->'metodos'->>m_p2::text)::numeric - 50),'nota','Faltó un voucher del punto'));
   r := r||' | cierre guarda lo contado del Punto Mercantil: '||((select counted->'metodos'->>m_p2::text from public.shifts where user_id = ua order by opened_at desc limit 1)::numeric);
   -- desactivar
   perform public.save_payment_method(jsonb_build_object('id', m_bin, 'name', 'Binance USDT', 'active', false));
