@@ -51,9 +51,12 @@ export const payMethods = (): PM[] => {
 }
 /** Clave estable de un método (id, o el tipo si es de la lista de respaldo). */
 export const pmKey = (m: PM) => m.id || m.kind
-/** Nombre que se muestra: el del catálogo; si el registro es anterior al catálogo, el primero de su tipo. */
+/** Nombre de un pago: el del catálogo; un registro anterior al catálogo conserva el nombre genérico de su tipo
+ *  (en Chile, «Tarjeta (débito o crédito)», porque entonces no se distinguía). */
 export const pmName = (id: string | null | undefined, kind: string) =>
-  (id && CAT.find((m) => m.id === id)?.name) || CAT.find((m) => m.kind === kind)?.name || M[kind as Method]?.n || kind
+  (id && CAT.find((m) => m.id === id)?.name) || M[kind as Method]?.n || kind
+/** Nombre del primer método activo de un tipo (para elegir efectivo o transferencia en reintegros y caja). */
+export const kindName = (kind: Method) => CAT.find((m) => m.kind === kind && m.active)?.name || CAT.find((m) => m.kind === kind)?.name || M[kind]?.n || kind
 /** Datos a enviar al servidor por un método elegido en una lista (por su clave). */
 export const pmSend = (list: PM[], key: string) => { const m = list.find((x) => pmKey(x) === key) || list[0]; return { method: m.kind, method_id: m.id || undefined } }
 export const KIND_LABEL: Record<Method, string> = { usd: 'Efectivo en divisa', ves: 'Efectivo en bolívares', pm: 'Transferencia o pago móvil', pos: 'Tarjeta / punto de venta', zelle: 'Divisa digital (Zelle, Binance…)', credito: 'Crédito de la casa' }

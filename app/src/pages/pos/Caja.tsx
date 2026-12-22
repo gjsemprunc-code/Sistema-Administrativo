@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
-import { methods, M, fmtNative, payMethods, catalog, useCatalog, pmName, pmKey, pmSend, type Method } from '../../lib/pos'
+import { methods, M, fmtNative, payMethods, catalog, useCatalog, pmName, pmKey, pmSend, kindName, type Method } from '../../lib/pos'
 import { isCL, CASH_DEN, cashTol } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { OpenShift } from './Vender'
@@ -20,7 +20,7 @@ function closeRows(e: Record<string, any> | null): Row[] {
   const cat = catalog().filter((m) => ['pm', 'pos', 'zelle'].includes(m.kind) && (m.active || dm[m.id] != null))
   const other: Row[] = cat.length ? cat.map((m) => ({ key: m.id, kind: m.kind, label: m.name, exp: Number(dm[m.id] ?? 0), cash: false }))
     : (['pm', 'pos', 'zelle'] as Method[]).filter((k) => methods().some((x) => x.k === k)).map((k) => ({ key: k, kind: k, label: M[k].n, exp: Number(e[k] ?? 0), cash: false }))
-  return [...cashK.map((k) => ({ key: k, kind: k, label: pmName(null, k), exp: Number(e[k] ?? 0), cash: true })), ...other]
+  return [...cashK.map((k) => ({ key: k, kind: k, label: kindName(k), exp: Number(e[k] ?? 0), cash: true })), ...other]
 }
 
 async function load(uid: string, admin: boolean) {
