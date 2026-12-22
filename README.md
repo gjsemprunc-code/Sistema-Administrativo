@@ -12,7 +12,7 @@ Desarrollado por Services Technology · ServTec GS.
 - `demo/` — demo funcional en un solo archivo HTML (`demo/caja-clara.html`), su código fuente (`demo/src`) y las pruebas automáticas (`demo/pruebas`).
 
 ## Estado
-Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 33 migraciones.
+Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 34 migraciones.
 
 **Base del sistema**
 - [x] 001–004: estructura, seguridad por comercio, plataforma, caja y ventas (todo el dinero se calcula en el servidor), devoluciones, abonos, compras, gastos, inventario y conciliación.
@@ -40,14 +40,14 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 - [x] 022: contingencia (reintentos con espera creciente, simulación de caída), timbre o QR en el documento, envío por correo y WhatsApp, reporte de documentos fiscales.
 - [ ] Conector real: imprenta digital autorizada (Venezuela) y proveedor de boleta electrónica del SII (Chile).
 
-**Pruebas**: `supabase/tests/` tiene 24 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos y menús por rol). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
+**Pruebas**: `supabase/tests/` tiene 25 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos y menús por rol). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
 
 ## Pruebas de extremo a extremo de la aplicación
 `app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30), `admin-gestion` (39), `sin-conexion` (17) y `sin-conexion-rechazo` (4). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
 
 ## Cómo probar la base de datos
-**Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 24 baterías en
-una base Supabase temporal con las 33 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
+**Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 25 baterías en
+una base Supabase temporal con las 34 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
 `supabase/tests/esperado/`; si una comprobación cambia, la prueba falla y muestra la línea exacta.
 Después corre `scripts/concurrencia.py`: dos sesiones reales venden la última unidad a la vez y solo una debe pasar (caso QA-005).
 

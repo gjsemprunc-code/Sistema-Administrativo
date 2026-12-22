@@ -79,7 +79,9 @@ function build(k: string, d: any, now: any, rate: number): Rep {
     case 'descuentos': return { cols: ['Fecha', 'Documento', 'Vendedor', 'Cliente', 'Total sin descuento', 'Descuento'], money: [4, 5], sum: [4, 5], rows: S.filter((s: any) => +s.discount > 0).map((s: any) => [fdate(s.created_at), s.number, uname(s.user_id), cust(s.customer_id)?.name || 'Cliente general', +s.subtotal + +s.discount, +s.discount]) }
     case 'inventario': return { cols: ['Código', 'Producto', 'Categoría', 'Existencia', 'Costo', 'Valor a costo', 'Precio detal', 'Valor a venta'], money: [4, 5, 6, 7], sum: [3, 5, 7],
       rows: (now?.products || []).filter((p: any) => p.active).map((p: any) => [p.code, p.name, p.category, +p.stock, p.cost, Math.round(+p.stock * p.cost), p.prices.detal || 0, Math.round(+p.stock * (p.prices.detal || 0))]) }
-    case 'cobrar': return { cols: ['Cliente', cfg().idShort, 'Teléfono', 'Saldo $', ...(isCL() ? [] : ['Saldo Bs'])], money: [3], sum: [3], rows: (now?.customers || []).filter((c: any) => c.balance > 0).map((c: any) => [c.name, idFmt(c.doc) || '—', c.phone || '—', c.balance, ...(isCL() ? [] : ['Bs ' + num(c.balance / 100 * rate)])]) }
+    case 'cobrar': return { cols: ['Cliente', cfg().idShort, 'Teléfono', 'Plazo', 'Saldo $', 'Por vencer', 'Vencido 1–30 días', '31–60', '61–90', 'Más de 90', ...(isCL() ? [] : ['Saldo Bs'])], money: [4, 5, 6, 7, 8, 9], sum: [4, 5, 6, 7, 8, 9],
+      rows: (now?.customers || []).filter((c: any) => c.balance > 0).sort((a: any, b: any) => (b.d1_30 + b.d31_60 + b.d61_90 + b.d90) - (a.d1_30 + a.d31_60 + a.d61_90 + a.d90) || b.balance - a.balance)
+        .map((c: any) => [c.name, idFmt(c.doc) || '—', c.phone || '—', c.credit_days ? c.credit_days + ' días' : 'sin plazo', c.balance, +c.por_vencer || 0, +c.d1_30 || 0, +c.d31_60 || 0, +c.d61_90 || 0, +c.d90 || 0, ...(isCL() ? [] : ['Bs ' + num(c.balance / 100 * rate)])]) }
   }
   return { cols: [], money: [], sum: [], rows: [] }
 }

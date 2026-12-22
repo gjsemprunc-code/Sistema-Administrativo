@@ -7,8 +7,8 @@ import { Modal, useToast } from '../../ui/kit'
 import { facturaFalta } from '../../ui/FiscalFields'
 import { can } from '../../lib/menus'
 
-export default function PayModal({ total, customer, balance, offline, onClose, onPaid }: {
-  total: number; customer: Customer | null; balance: number; offline?: boolean; onClose: () => void
+export default function PayModal({ total, customer, balance, overdue = 0, offline, onClose, onPaid }: {
+  total: number; customer: Customer | null; balance: number; overdue?: number; offline?: boolean; onClose: () => void
   onPaid: (payments: { method: Method; method_id?: string; label?: string; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES', docType: 'nota' | 'boleta' | 'factura', auth?: { auth_username: string; auth_password: string }) => Promise<void>
 }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
@@ -30,6 +30,10 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
       if (!customer) return toast('Para vender a crédito selecciona un cliente')
       const p = addPay(pays, total, m, v, co.rate, igtfPct(co))
       const disp = customer.credit_limit - balance - pays.filter((x) => x.method === 'credito').reduce((a, x) => a + x.base, 0)
+      if (overdue > 0) {   // deuda vencida: la venta a crédito la autoriza un supervisor o el administrador
+        if (boss) toast(`${customer.name} tiene deuda vencida de ${usd(overdue)}: queda registrado que lo autorizaste`)
+        else if (!over || !au.trim() || !ap) { setOver(true); return toast(`${customer.name} tiene deuda vencida de ${usd(overdue)}. Para venderle a crédito, un supervisor o administrador debe autorizar con su usuario y clave.`) }
+      }
       if (customer.credit_limit > 0 && p.base > disp) {
         if (boss) toast(`Sobre el límite de crédito de ${customer.name} (disponible ${usd(Math.max(0, disp))}): queda registrado que lo autorizaste`)
         else if (!over || !au.trim() || !ap) { setOver(true); return toast(`Supera el límite de crédito de ${customer.name} (disponible ${usd(Math.max(0, disp))}). Para continuar, un supervisor o administrador debe autorizar con su usuario y clave.`) }
@@ -55,7 +59,7 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
       : <p className="note" style={{ margin: 0 }}>Se emitirá <b>factura</b>{customer ? ' a ' + customer.name : ' a consumidor final'}.</p>)}
     <div className="pms">{list.map((x) => <button key={pmKey(x)} className={'pm' + (pmKey(x) === mid ? ' on' : '')} onClick={() => pickM(x)}>{x.name}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
-    {over && !boss && m === 'credito' && <div className="panel" style={{ margin: '8px 0', padding: 12 }}><b>Autorizar crédito sobre el límite</b>
+    {over && !boss && m === 'credito' && <div className="panel" style={{ margin: '8px 0', padding: 12 }}><b>Autorizar {overdue > 0 ? 'crédito con deuda vencida' : 'crédito sobre el límite'}</b>
       <div className="fgrid"><div className="field"><label htmlFor="ov-u">Usuario del supervisor o administrador</label><input id="ov-u" autoCapitalize="none" autoComplete="off" value={au} onChange={(e) => setAu(e.target.value)} /></div>
         <div className="field"><label htmlFor="ov-p">Su contraseña</label><input id="ov-p" type="password" autoComplete="new-password" value={ap} onChange={(e) => setAp(e.target.value)} /></div></div>
       <p className="note" style={{ margin: 0 }}>Escríbanlas y vuelve a presionar «Agregar pago». La autorización queda en el registro de actividad.</p></div>}

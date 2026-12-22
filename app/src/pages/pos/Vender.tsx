@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { can } from '../../lib/menus'
-import { usd, bs, ftime } from '../../lib/format'
+import { usd, bs, ftime, fdate } from '../../lib/format'
 import { productImgUrl } from '../../lib/logo'
 import { isCL, cfg, grossOf, docWarning, idFmt } from '../../lib/country'
 import { type Product, type Customer, type Line, priceOf, lineNet, cartCalc, combDisc, addPay, igtfPct, type Pay } from '../../lib/pos'
@@ -50,7 +50,8 @@ export default function Vender() {
   const prods = useMemo(() => new Map((data?.products || []).map((p) => [p.id, p])), [data])
   const maxD = admin ? 100 : co.max_discount
   const customer = data?.customers.find((k) => k.id === cust) || null
-  useEffect(() => { if (cust) rpc<number>('customer_balance', { p_customer: cust }).then((b) => setBal(Number(b))).catch(() => setBal(0)); else setBal(0) }, [cust])
+  const [due, setDue] = useState<{ overdue: number; oldest_due: string | null }>({ overdue: 0, oldest_due: null })
+  useEffect(() => { if (cust) { rpc<number>('customer_balance', { p_customer: cust }).then((b) => setBal(Number(b))).catch(() => setBal(0)); rpc<any>('customer_aging', { p_customer: cust }).then((a) => setDue({ overdue: Number(a.overdue), oldest_due: a.oldest_due })).catch(() => setDue({ overdue: 0, oldest_due: null })) } else { setBal(0); setDue({ overdue: 0, oldest_due: null }) } }, [cust])
 
   if (!data) return <Loading error={err} />
   if (!data.shift) return <OpenShift onDone={reload} />
@@ -109,7 +110,8 @@ export default function Vender() {
       {data.held.length > 0 && <div className="chips" style={{ flexWrap: 'wrap' }}>{data.held.map((h) => <button key={h.id} className="chip" onClick={() => resume(h)}>En espera: {data.customers.find((k) => k.id === h.payload.customer)?.name || 'venta'} · {ftime(h.created_at)}</button>)}</div>}
       {customer ? <div className="cred" style={{ padding: '10px 12px' }}><div className="mh"><b>{customer.name}</b><button className="x" style={{ width: 28, height: 28, fontSize: 15 }} onClick={() => { setCust(null); setList('detal') }} aria-label="Quitar cliente">×</button></div>
         <span className="sub">{idFmt(customer.doc) || 'Sin ' + cfg().idShort} · lista {co.price_lists.find((l) => l.key === customer.price_list)?.name || 'Detal'}</span>
-        {(bal > 0 || customer.credit_limit > 0) && <><br /><span className="sub">Debe {usd(Math.max(0, bal))}{customer.credit_limit > 0 && ` · límite ${usd(customer.credit_limit)} · disponible ${usd(Math.max(0, customer.credit_limit - bal))}`}</span></>}</div>
+        {(bal > 0 || customer.credit_limit > 0) && <><br /><span className="sub">Debe {usd(Math.max(0, bal))}{customer.credit_limit > 0 && ` · límite ${usd(customer.credit_limit)} · disponible ${usd(Math.max(0, customer.credit_limit - bal))}`}</span></>}
+        {due.overdue > 0 && <><br /><span className="badge red">Deuda vencida {usd(due.overdue)} desde {fdate(due.oldest_due + 'T12:00')}</span></>}</div>
         : <div className="field"><label htmlFor="pcq" style={{ display: 'flex', justifyContent: 'space-between' }}>Cliente <button type="button" className="link" style={{ padding: 0, fontSize: 12.5 }} onClick={() => offline ? needNet('Crear clientes') : setNewCust('')}>+ Nuevo cliente</button></label>
           <input id="pcq" placeholder={cfg().idLabel + ' o nombre (opcional)'} autoComplete="off" value={cq} onChange={(e) => setCq(e.target.value)} />
           {cq.trim() && <div className="blist" style={{ marginTop: 6 }}>{cmatch.map((k) => <button key={k.id} className="btn ghost sm" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => pick(k)}>{k.name} · {k.doc || 'sin ' + cfg().idShort}</button>)}
@@ -128,7 +130,7 @@ export default function Vender() {
       <div className="sums"><span className="sub">{isCL() ? 'Neto' : 'Subtotal'}</span><span className="r">{usd(c.gross)}</span>{c.desc > 0 && <><span className="sub">Descuento</span><span className="r" style={{ color: 'var(--red)' }}>−{usd(c.desc)}</span></>}{(Number(co.iva) > 0 || c.iva > 0) && <><span className="sub">IVA</span><span className="r">{usd(c.iva)}</span></>}<span className="t">{usd(c.total)}</span><span className="r sub" style={{ alignSelf: 'end' }}>{bs(c.total, co.rate)}</span></div>
       <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
     </aside>
-    {paying && <PayModal total={c.total} customer={customer} balance={bal} offline={offline} onClose={() => setPaying(false)}
+    {paying && <PayModal total={c.total} customer={customer} balance={bal} overdue={due.overdue} offline={offline} onClose={() => setPaying(false)}
       onPaid={async (payments, changeCur, docType, auth) => {
         const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, doc_type: docType, items: lines, payments }
         if (!offline) {

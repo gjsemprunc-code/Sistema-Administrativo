@@ -54,11 +54,21 @@ export default function Config() {
       <p className="note">Cada cliente tiene su lista asignada en Clientes. Los precios de cada producto se editan en Inventario.</p>
       <h3 style={{ marginTop: 16 }}>Plan</h3><p className="note">Plan <b>{c.plan}</b>. Próximo documento con prefijo <b>{c.prefix}</b>. Para cambiar de plan o agregar administradores, contacta a soporte.</p></div>
     <div className="panel"><h3>Métodos de pago</h3><PayMethods /></div>
+    <div className="panel"><h3>Cuentas por cobrar</h3><Grace /></div>
     <div className="panel"><h3>Sucursales y bodegas</h3><Branches /></div>
     <div className="panel" style={{ gridColumn: '1/-1' }}><h3>Registro de actividad</h3><p className="note">Cambios de precios, costos, configuración, usuarios y clientes, y las exportaciones de datos: quién, cuándo, el valor anterior y el nuevo.</p><Activity filters limit={150} /></div>
     {list && <NewList onClose={() => setList(false)} onDone={async () => { setList(false); await refresh() }} />}
     {bulk && <BulkPrices onClose={() => setBulk(false)} />}
   </div>
+}
+
+function Grace() {
+  const { me, refresh } = useSession(); const toast = useToast(); const [g, setG] = useState(String(me!.company!.credit_grace ?? 0)); const [busy, setBusy] = useState(false)
+  const save = async () => { const n = parseInt(g); if (!(n >= 0 && n <= 90)) return toast('Los días de gracia van de 0 a 90'); setBusy(true)
+    try { await rpc('set_credit_grace', { p_days: n }); await refresh(); toast('Días de gracia guardados') } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  return <><p className="note">Los días de crédito se asignan a cada cliente en Clientes. Cuando un cliente tiene deuda vencida, venderle a crédito lo autoriza un supervisor o el administrador; las ventas al contado nunca se bloquean.</p>
+    <div className="fgrid" style={{ alignItems: 'end' }}><Field label="Días de gracia antes de bloquear el crédito" id="cg-d"><input id="cg-d" type="number" min={0} max={90} step={1} inputMode="numeric" value={g} onChange={(e) => setG(e.target.value)} /></Field>
+      <button className="btn" onClick={save} disabled={busy}>Guardar</button></div></>
 }
 
 function NewList({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
