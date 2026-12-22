@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
-import { M, fmtNative, type Method } from '../../lib/pos'
+import { pmName, fmtNative } from '../../lib/pos'
 import { Modal, useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
 import { isCL, cfg, grossOf, idFmt } from '../../lib/country'
@@ -44,7 +44,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       {items.map((i) => <div key={i.id}>{Number(i.qty)} x {i.name}{Number(i.tax_rate) || !Number(co.iva) ? '' : ' (E)'}{row(B(G(i, i.price)) + (Number(i.discount_pct) ? ` (-${Number(i.discount_pct)}%)` : ''), B(G(i, i.price * i.qty)))}</div>)}<hr />
       {row(cl ? 'Neto' : 'Subtotal', B(s.subtotal))}{Number(s.discount) > 0 && row('Ahorro', B(s.discount))}{(Number(s.iva) > 0 || Number(co.iva) > 0) && row(`IVA ${Number(ivaP)}%`, B(s.iva))}{Number(s.igtf) > 0 && row('IGTF', B(s.igtf))}
       <b>{row('TOTAL', B(grand))}</b>{!cl && <>Ref. {usd(grand)} · tasa {num(r)}</>}<hr />
-      {pays.map((p) => <div key={p.id}>{M[p.method as Method].n} {fmtNative(Number(p.amount_native), p.method)}{p.reference ? ' ref ' + p.reference : ''}</div>)}
+      {pays.map((p) => <div key={p.id}>{pmName(p.method_id, p.method)} {fmtNative(Number(p.amount_native), p.method)}{p.reference ? ' ref ' + p.reference : ''}</div>)}
       {Number(s.change_amount) > 0 && <div>Vuelto {s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</div>}
       {fd?.status === 'aceptado' && <><hr /><Timbre fd={fd} cl={cl} code={qrText()} small /></>}
       {co.receipt_footer && <><hr /><div style={{ textAlign: 'center' }}>{co.receipt_footer}</div></>}<div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>{fd ? (fd.provider.startsWith('simulador') ? 'SIMULACIÓN · sin validez tributaria' : '') : cl ? 'Documento no tributario' : 'Documento no fiscal'}</div>
@@ -60,7 +60,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
         <tr><td>{cl ? 'Neto' : 'Subtotal'}</td><td className="r">{B(s.subtotal)}</td>{Ref(s.subtotal)}</tr>{(Number(s.iva) > 0 || Number(co.iva) > 0) && <tr><td>IVA {Number(ivaP)}%</td><td className="r">{B(s.iva)}</td>{Ref(s.iva)}</tr>}
         {Number(s.igtf) > 0 && <tr><td>IGTF (pago en divisas)</td><td className="r">{B(s.igtf)}</td>{Ref(s.igtf)}</tr>}
         <tr><td><b>Total a pagar</b></td><td className="r"><b>{B(grand)}</b></td>{!cl && <td className="r"><b>{usd(grand)}</b></td>}</tr>
-        {pays.map((p) => <tr key={p.id}><td>Pago: {M[p.method as Method].n}{p.reference && ' · ref. ' + p.reference}</td><td className="r" colSpan={cl ? 1 : 2}>{fmtNative(Number(p.amount_native), p.method)}</td></tr>)}
+        {pays.map((p) => <tr key={p.id}><td>Pago: {pmName(p.method_id, p.method)}{p.reference && ' · ref. ' + p.reference}</td><td className="r" colSpan={cl ? 1 : 2}>{fmtNative(Number(p.amount_native), p.method)}</td></tr>)}
         {Number(s.change_amount) > 0 && <tr><td>Vuelto</td><td className="r" colSpan={cl ? 1 : 2}>{s.change_currency === 'USD' ? usd(s.change_amount) : B(s.change_amount)}</td></tr>}</tbody></table>
       {s.credit_notes?.length > 0 && <p style={{ margin: '10px 0 0' }}><b>Notas de crédito:</b> {s.credit_notes.map((n: any) => `${n.number} (${usd(n.total)})`).join(', ')}</p>}
       {fd?.status === 'aceptado' && <Timbre fd={fd} cl={cl} code={qrText()} />}

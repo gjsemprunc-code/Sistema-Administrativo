@@ -20,7 +20,7 @@ export default function OfflineReceipt({ p, onClose }: { p: Pending; onClose: ()
       {v.items.map((i, k) => <div key={k}>{i.qty} x {i.name}{i.taxable ? '' : ' (E)'}{row(B(G(i, i.price)), B(G(i, i.price * i.qty)))}</div>)}<hr />
       {row(cl ? 'Neto' : 'Subtotal', B(v.sub))}{v.desc > 0 && row('Ahorro', B(v.desc))}{(Number(co.iva) > 0 || v.iva > 0) && row('IVA', B(v.iva))}{v.igtf > 0 && row('IGTF', B(v.igtf))}
       <b>{row('TOTAL', B(grand))}</b>{!cl && <>Ref. {usd(grand)} · tasa {num(r)}</>}<hr />
-      {v.pays.map((x, k) => <div key={k}>{M[x.method as Method].n} {fmtNative(x.amount_native, x.method as Method)}{x.reference ? ' ref ' + x.reference : ''}</div>)}
+      {v.pays.map((x, k) => <div key={k}>{x.label || M[x.method as Method].n} {fmtNative(x.amount_native, x.method as Method)}{x.reference ? ' ref ' + x.reference : ''}</div>)}
       {v.change > 0 && <div>Vuelto {v.changeCur === 'USD' ? usd(v.change) : B(v.change)}</div>}
       {co.fiscal_provider && <div style={{ textAlign: 'center', marginTop: 4 }}><b>{(p.payload as any).doc_type === 'factura' ? 'Factura' : cl ? 'Boleta' : 'Factura'}: se emitirá al volver la conexión</b></div>}
       <div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>Pendiente de sincronizar · {cl ? 'documento no tributario' : 'documento no fiscal'}</div>

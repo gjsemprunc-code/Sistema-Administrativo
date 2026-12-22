@@ -1,0 +1,27 @@
+RESULTADO:
+Venezuela parte con: Efectivo $ (usd), Efectivo Bs (ves), Pago Móvil (pm), Punto de venta (pos), Zelle (zelle), Crédito (credito)
+Chile parte con: Efectivo (usd), Transferencia (pm), Tarjeta de débito (pos), Tarjeta de crédito (pos), Crédito de la casa (credito)
+admin crea Binance (divisa digital) y un segundo punto: OK
+nombre repetido: Ya existe un método con ese nombre
+segundo crédito: Solo puede haber un método de crédito de la casa
+tipo inválido: Tipo de método inválido
+método de otro comercio: Método no encontrado
+Binance sin referencia: Falta la referencia del pago
+venta con Binance: IGTF 30 (esperado 30), método guardado Binance USDT
+venta enviada solo con el tipo queda en: Pago Móvil
+app envía tipo usd con id de un punto: se guarda como pos, IGTF 0
+método de otro comercio en venta: Medio de pago no disponible
+abonos: Punto Mercantil 1000.00, Pago Móvil 500.00
+gasto con Punto Mercantil: Punto Mercantil pos
+caja tipo pos 4900.00 = Punto de venta 2000.00 + Punto Mercantil 2900.00
+Pago Móvil 1500.00, Binance 10.30
+cierre guarda lo contado del Punto Mercantil: 2850.00
+método desactivado: Medio de pago no disponible
+venta sin conexión hecha antes de desactivarlo: aceptada
+cambiar tipo con movimientos: Este método ya tiene movimientos: no se puede cambiar su tipo. Crea uno nuevo y desactiva este.
+registro de actividad: 3
+vendedor no crea métodos: OK
+inserción directa bloqueada: OK
+vendedor ve 8 métodos (solo los suyos)
+Chile: Ese tipo de método no está disponible en Chile
+Chile ve 5 métodos

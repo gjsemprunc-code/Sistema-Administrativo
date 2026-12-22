@@ -3,6 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs } from '../../lib/format'
 import { Modal, Field, useLoad, Loading, useToast } from '../../ui/kit'
+import { pmName } from '../../lib/pos'
 
 const REASONS = ['Producto defectuoso', 'Cambio por otro producto', 'Error en la venta', 'Cliente se arrepintió']
 
@@ -47,7 +48,7 @@ export default function ReturnModal({ sale, onClose, onDone }: { sale: any; onCl
     <div className="fgrid">
       <Field label="Motivo" id="rt-r"><select id="rt-r" value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></Field>
       <Field label="Reintegro" id="rt-m"><select id="rt-m" value={method} onChange={(e) => setMethod(e.target.value)} disabled={credit}>
-        {credit ? <option value="saldo">Descontar de la deuda del cliente</option> : <>{co.country === 'CL' ? <><option value="usd">Efectivo</option><option value="pm">Transferencia</option></> : <><option value="usd">Efectivo $</option><option value="ves">Efectivo Bs</option><option value="pm">Pago Móvil</option></>}{sale.customer_id && <option value="saldo">Saldo a favor del cliente</option>}</>}</select></Field>
+        {credit ? <option value="saldo">Descontar de la deuda del cliente</option> : <>{(co.country === 'CL' ? ['usd', 'pm'] : ['usd', 'ves', 'pm']).map((k) => <option key={k} value={k}>{pmName(null, k)}</option>)}{sale.customer_id && <option value="saldo">Saldo a favor del cliente</option>}</>}</select></Field>
     </div>
     {credit && <p className="note">Esta venta fue a crédito: la devolución se descuenta de lo que debe el cliente.</p>}
     <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} /> Regresar los productos al inventario (desmarcar si están dañados)</label>

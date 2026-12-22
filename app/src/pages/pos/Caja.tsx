@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
-import { methods, M, fmtNative, type Method } from '../../lib/pos'
+import { methods, M, fmtNative, payMethods, catalog, useCatalog, pmName, pmKey, pmSend, type Method } from '../../lib/pos'
 import { isCL, CASH_DEN, cashTol } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { OpenShift } from './Vender'
@@ -11,7 +11,17 @@ import { OpenShift } from './Vender'
 const DEN = new Proxy({} as Record<'usd' | 'ves', number[]>, { get: (_t, k) => (k === 'usd' ? (isCL() ? CASH_DEN.CL : CASH_DEN.VE_usd) : isCL() ? [] : CASH_DEN.VE_ves) })
 const denLabel = (c: 'usd' | 'ves', d: number) => (c === 'ves' ? 'Bs ' + d : isCL() ? '$' + d.toLocaleString('es-CL') : '$' + d)
 const CATS = ['Transporte o flete', 'Compras menores', 'Servicios (luz, agua, internet)', 'Mantenimiento', 'Alquiler', 'Nómina', 'Impuestos', 'Otros']
-const cashMethods = () => (['usd', 'ves', 'pm', 'pos', 'zelle'] as Method[]).filter((k) => methods().some((m) => m.k === k))
+type Row = { key: string; kind: Method; label: string; exp: number; cash: boolean }
+/** Líneas del cierre: el efectivo por moneda y, aparte, cada método del catálogo que no es efectivo (cada punto, cada cuenta). */
+function closeRows(e: Record<string, any> | null): Row[] {
+  if (!e) return []
+  const cashK = (['usd', 'ves'] as Method[]).filter((k) => payMethods().some((m) => m.kind === k) || Number(e[k] || 0) !== 0)
+  const dm: Record<string, number> = e.metodos || {}
+  const cat = catalog().filter((m) => ['pm', 'pos', 'zelle'].includes(m.kind) && (m.active || dm[m.id] != null))
+  const other: Row[] = cat.length ? cat.map((m) => ({ key: m.id, kind: m.kind, label: m.name, exp: Number(dm[m.id] ?? 0), cash: false }))
+    : (['pm', 'pos', 'zelle'] as Method[]).filter((k) => methods().some((x) => x.k === k)).map((k) => ({ key: k, kind: k, label: M[k].n, exp: Number(e[k] ?? 0), cash: false }))
+  return [...cashK.map((k) => ({ key: k, kind: k, label: pmName(null, k), exp: Number(e[k] ?? 0), cash: true })), ...other]
+}
 
 async function load(uid: string, admin: boolean) {
   const mine = await sb.from('shifts').select('*').eq('user_id', uid).eq('status', 'abierto').maybeSingle()
@@ -24,7 +34,7 @@ async function load(uid: string, admin: boolean) {
     const [sh, pr, pay] = await Promise.all([
       sb.from('shifts').select('*').order('opened_at', { ascending: false }).limit(40),
       sb.from('profiles').select('id,name'),
-      sb.from('payments').select('id,method,amount_native,reference,verified,sales!inner(number,created_at)').in('method', ['pm', 'zelle', 'pos']).gte('sales.created_at', wk).limit(200),
+      sb.from('payments').select('id,method,method_id,amount_native,reference,verified,sales!inner(number,created_at)').in('method', ['pm', 'zelle', 'pos']).gte('sales.created_at', wk).limit(200),
     ])
     for (const r of [sh, pr, pay]) if (r.error) throw new Error(r.error.message)
     adminData = { shifts: sh.data as any[], users: pr.data as any[], pays: (pay.data as any[]).sort((a, b) => b.sales.created_at.localeCompare(a.sales.created_at)) }
@@ -33,16 +43,20 @@ async function load(uid: string, admin: boolean) {
 }
 
 export default function Caja() {
-  const { me } = useSession(); const admin = me!.role === 'admin'; const toast = useToast()
+  const { me } = useSession(); const admin = me!.role === 'admin'; const toast = useToast(); useCatalog()
   const { data, error, reload } = useLoad(() => load(me!.id, admin), [])
   const [den, setDen] = useState<Record<string, number>>({}); const [other, setOther] = useState<Record<string, string>>({})
   const [out, setOut] = useState(false); const [force, setForce] = useState<any>(null); const [busy, setBusy] = useState(false)
   if (!data) return <Loading error={error} />
   const e = data.expected
   const cash = (c: 'usd' | 'ves') => DEN[c].reduce((a, d) => a + d * Math.max(0, den[c + d] || 0), 0)
-  const counted: Record<string, number> = { usd: cash('usd'), ves: cash('ves'), pm: parseFloat(other.pm ?? String(e?.pm ?? 0)) || 0, pos: parseFloat(other.pos ?? String(e?.pos ?? 0)) || 0, zelle: parseFloat(other.zelle ?? String(e?.zelle ?? 0)) || 0 }
+  const rows = closeRows(e)
+  const cv = (r: Row) => (r.cash ? cash(r.kind as 'usd' | 'ves') : parseFloat(other[r.key] ?? String(r.exp)) || 0)
+  const counted: Record<string, any> = { usd: cash('usd'), ves: cash('ves'), pm: 0, pos: 0, zelle: 0 }; const metodos: Record<string, number> = {}
+  rows.filter((r) => !r.cash).forEach((r) => { const v = cv(r); counted[r.kind] += v; if (r.key !== r.kind) metodos[r.key] = v })
+  counted.metodos = metodos
   const counting = DEN.usd.some((d) => den['usd' + d]) || DEN.ves.some((d) => den['ves' + d])
-  const diff = (k: string) => { if ((k === 'usd' || k === 'ves') && !counting) return <span className="sub">—</span>; const d = counted[k] - Number(e![k]); return Math.abs(d) < (k === 'usd' ? cashTol() : 0.01) ? <span className="badge ok">{Math.abs(d) >= 0.01 ? 'Cuadra (redondeo)' : 'Cuadra'}</span> : <span className="badge red">{d > 0 ? '+' : ''}{fmtNative(d, k as Method)}</span> }
+  const diff = (r: Row) => { if (r.cash && !counting) return <span className="sub">—</span>; const d = cv(r) - r.exp; return Math.abs(d) < (r.kind === 'usd' ? cashTol() : 0.01) ? <span className="badge ok">{Math.abs(d) >= 0.01 ? 'Cuadra (redondeo)' : 'Cuadra'}</span> : <span className="badge red">{d > 0 ? '+' : ''}{fmtNative(d, r.kind)}</span> }
   const close = async () => {
     if (!counting) return toast('Cuenta los billetes antes de cerrar'); setBusy(true)
     try { const r = await rpc('close_shift', { p_counted: counted }); setDen({}); setOther({}); toast(Math.abs(r.diff_usd) < cashTol() && Math.abs(r.diff_ves) < 0.01 ? 'Turno cerrado: la caja cuadra' : 'Turno cerrado con diferencia; el administrador la verá'); reload() }
@@ -61,10 +75,10 @@ export default function Caja() {
             <input className="inp" style={{ width: 80 }} type="number" min={0} step={1} inputMode="numeric" aria-label={`Billetes de ${denLabel(c, d)}`} value={den[c + d] || ''} onChange={(ev) => setDen({ ...den, [c + d]: Math.max(0, parseInt(ev.target.value) || 0) })} /></div>)}
           <p style={{ margin: '6px 0 0' }}>Total: <b>{c === 'usd' ? usd(cash('usd') * 100) : 'Bs ' + num(cash('ves'))}</b></p></div>)}</div></div>
         <div className="panel"><h3>Cierre del turno</h3><div className="scroll"><table><thead><tr><th>Método</th><th className="r">Debería haber</th><th className="r">Contado</th><th className="r">Diferencia</th></tr></thead><tbody>
-          {cashMethods().map((k) => <tr key={k}><td>{M[k].n}{Number(e![k]) < 0 && <><br /><span className="sub">incluye reintegros enviados al cliente</span></>}</td><td className="r">{fmtNative(Number(e![k]), k)}</td>
-            <td className="r">{k === 'usd' || k === 'ves' ? <span>{counting ? fmtNative(counted[k], k) : <span className="sub">cuenta billetes</span>}</span>
-              : <input className="inp" style={{ width: 88, textAlign: 'right' }} type="number" step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} aria-label={'Contado ' + M[k].n} value={other[k] ?? Number(e![k]).toFixed(isCL() ? 0 : 2)} onChange={(ev) => setOther({ ...other, [k]: ev.target.value })} />}</td><td className="r">{diff(k)}</td></tr>)}</tbody></table></div>
-          <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'Diferencias menores a $10 en efectivo se toman como redondeo (Ley 20.956). Las transferencias y los pagos con tarjeta se cuadran con el banco en la conciliación.' : 'Pago Móvil, Zelle y punto se cuadran con el banco en la conciliación.'}</p>
+          {rows.map((r) => <tr key={r.key}><td>{r.label}{r.exp < 0 && <><br /><span className="sub">incluye reintegros o gastos pagados con este método</span></>}</td><td className="r">{fmtNative(r.exp, r.kind)}</td>
+            <td className="r">{r.cash ? <span>{counting ? fmtNative(cv(r), r.kind) : <span className="sub">cuenta billetes</span>}</span>
+              : <input className="inp" style={{ width: 120, textAlign: 'right' }} type="number" step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} aria-label={'Contado ' + r.label} value={other[r.key] ?? r.exp.toFixed(isCL() ? 0 : 2)} onChange={(ev) => setOther({ ...other, [r.key]: ev.target.value })} />}</td><td className="r">{diff(r)}</td></tr>)}</tbody></table></div>
+          <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'Diferencias menores a $10 en efectivo se toman como redondeo (Ley 20.956). Las transferencias y los pagos con tarjeta se cuadran con el banco en la conciliación.' : 'Las transferencias, los puntos de venta y las divisas digitales se cuadran con el banco en la conciliación.'}</p>
           <button className="btn big" style={{ marginTop: 10 }} onClick={close} disabled={busy}>Cerrar turno</button></div>
       </div>
       <div className="panel" style={{ marginTop: 16 }}><div className="mh"><h3 style={{ margin: 0 }}>Retiros y gastos del turno</h3><button className="btn sm" onClick={() => setOut(true)}>+ Retiro o gasto</button></div>
@@ -80,7 +94,7 @@ export default function Caja() {
             return <tr key={s.id}><td>{uname(s.user_id)}{s.closed_by && s.closed_by !== s.user_id && <><br /><span className="sub">cerrado por {uname(s.closed_by)}</span></>}</td><td className="sub">{fdate(s.closed_at)} {ftime(s.opened_at)}–{ftime(s.closed_at)}</td><td className="r">{d('usd')}</td>{!isCL() && <td className="r">{d('ves')}</td>}</tr> })}
           {!data.admin.shifts.some((s: any) => s.status === 'cerrado') && <tr><td colSpan={4} className="empty">Aún no hay turnos cerrados.</td></tr>}</tbody></table></div></div>
       <div className="panel"><h3>Conciliación de pagos (7 días)</h3><p className="note" style={{ marginBottom: 8 }}>{data.admin.pays.filter((x: any) => !x.verified).length} pagos por verificar contra el banco. Marca cada referencia cuando la veas en tu estado de cuenta.</p>
-        <div className="scroll" style={{ maxHeight: 420, overflowY: 'auto' }}><table><tbody>{data.admin.pays.map((x: any) => <tr key={x.id}><td><b>{M[x.method as Method].n}</b> · ref. {x.reference || '—'}<br /><span className="sub">{fdate(x.sales.created_at)} · {x.sales.number}</span></td><td className="r">{fmtNative(Number(x.amount_native), x.method)}</td>
+        <div className="scroll" style={{ maxHeight: 420, overflowY: 'auto' }}><table><tbody>{data.admin.pays.map((x: any) => <tr key={x.id}><td><b>{pmName(x.method_id, x.method)}</b> · ref. {x.reference || '—'}<br /><span className="sub">{fdate(x.sales.created_at)} · {x.sales.number}</span></td><td className="r">{fmtNative(Number(x.amount_native), x.method)}</td>
           <td className="r">{x.verified ? <span className="badge ok">Verificado</span> : <button className="btn sm" onClick={async () => { try { await rpc('verify_payment', { p_payment: x.id }); toast('Pago verificado'); reload() } catch (er: any) { toast(er.message) } }}>Verificar</button>}</td></tr>)}
           {!data.admin.pays.length && <tr><td className="empty">Sin pagos con referencia en los últimos 7 días.</td></tr>}</tbody></table></div></div>
     </div>}
@@ -90,16 +104,16 @@ export default function Caja() {
 }
 
 function OutModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const toast = useToast(); const [f, setF] = useState({ kind: 'gasto', category: CATS[0], method: 'usd', amount: '', description: '' }); const [busy, setBusy] = useState(false)
+  const toast = useToast(); const outM = payMethods().filter((m) => m.kind !== 'credito'); const [f, setF] = useState({ kind: 'gasto', category: CATS[0], method: pmKey(outM[0]), amount: '', description: '' }); const [busy, setBusy] = useState(false)
   const save = async () => {
     const a = parseFloat(f.amount); if (!(a > 0)) return toast('Escribe el monto'); if (f.description.trim().length < 2) return toast('Escribe una descripción')
-    setBusy(true); try { await rpc('register_expense', { p: { kind: f.kind, category: f.category, method: f.method, amount_native: a, description: f.description.trim(), from_shift: true } }); toast(f.kind === 'retiro' ? 'Retiro registrado' : 'Gasto registrado'); onDone() }
+    setBusy(true); try { await rpc('register_expense', { p: { kind: f.kind, category: f.category, ...pmSend(outM, f.method), amount_native: a, description: f.description.trim(), from_shift: true } }); toast(f.kind === 'retiro' ? 'Retiro registrado' : 'Gasto registrado'); onDone() }
     catch (e: any) { toast(e.message) } finally { setBusy(false) }
   }
   return <Modal title="Retiro o gasto del turno" onClose={onClose}><div className="fgrid">
     <Field label="Tipo" id="ex-k"><select id="ex-k" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="gasto">Gasto del negocio</option><option value="retiro">Retiro de efectivo (dueño o depósito)</option></select></Field>
     <Field label="Categoría" id="ex-c"><select id="ex-c" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
-    <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{methods().filter((m) => m.k !== 'credito').map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></Field>
+    <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{outM.map((m) => <option key={pmKey(m)} value={pmKey(m)}>{m.name}</option>)}</select></Field>
     <Field label="Monto (moneda del método)" id="ex-a"><input id="ex-a" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
     <Field label="Descripción" id="ex-d" full><input id="ex-d" maxLength={80} placeholder="Ej.: flete de mercancía" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
     <button className="btn big" onClick={save} disabled={busy}>Guardar</button></Modal>

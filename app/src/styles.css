@@ -272,3 +272,4 @@ label.btn{display:inline-grid;place-items:center}
 .agebar{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:14px}
 .agebar.red{background:#fee2e2;border-color:#dc2626;color:#7f1d1d}
 @media print{.agebar{display:none}}
+.check{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px}

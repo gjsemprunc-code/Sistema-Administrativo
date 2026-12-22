@@ -6,6 +6,7 @@ import NetStatus from '../ui/NetStatus'
 import PendingAge from '../ui/PendingAge'
 import { useSync } from '../lib/offline'
 import { canSee } from '../lib/menus'
+import { loadCatalog } from '../lib/pos'
 
 export type View = { id: string; label: string; roles: ('super' | 'admin' | 'empleado')[]; render: () => ReactNode }
 
@@ -16,6 +17,7 @@ export default function Shell({ views, onRate }: { views: View[]; onRate: () => 
   const mine = views.filter((v) => me && v.roles.includes(me.role) && canSee(me, v.id))
   const pick = () => { const h = location.hash.slice(1); return mine.find((v) => v.id === h) ? h : mine[0]?.id }
   const [cur, setCur] = useState(pick)
+  useEffect(() => { if (me?.company) loadCatalog(me.id).catch(() => {}) }, [me?.id, me?.company?.id])
   useEffect(() => { const f = () => setCur(pick()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) })
   const go = (id: string) => { location.hash = id; setCur(id); scrollTo(0, 0) }
   const v = mine.find((x) => x.id === cur) || mine[0]

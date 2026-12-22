@@ -3,7 +3,7 @@ import { rpc } from '../../lib/supabase'
 import { canSee } from '../../lib/menus'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
-import { M, type Method } from '../../lib/pos'
+import { M, pmName, type Method } from '../../lib/pos'
 import { downloadCsv, logExport } from '../../lib/data'
 import { useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
@@ -40,8 +40,10 @@ function build(k: string, d: any, now: any, rate: number): Rep {
       N.forEach((n: any) => n.credit_note_items.forEach((i: any) => { const x = g[i.name] ||= [0, 0, 0]; x[0] -= +i.qty; x[1] -= Math.round(+i.price * +i.qty); x[2] -= Math.round(+i.cost * +i.qty) }))
       return { cols: ['Producto', 'Unidades netas', 'Vendido (sin IVA)', 'Costo', 'Ganancia'], money: [2, 3, 4], sum: [1, 2, 3, 4], rows: Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).map(([n, x]) => [n, x[0], x[1], x[2], x[1] - x[2]]) } }
     case 'metodo': { const g: Record<string, number[]> = {}
-      S.forEach((s: any) => s.payments.forEach((p: any) => { const x = g[p.method] ||= [0, 0, 0]; x[0]++; x[1] += +p.amount_native; x[2] += +p.usd }))
-      const rows: (string | number)[][] = Object.entries(g).map(([m, x]) => [M[m as Method].n, x[0], M[m as Method].cur === 'USD' || isCL() ? usd(Math.round(x[1] * 100)) : 'Bs ' + num(x[1]), x[2]])
+      // un renglón por método del catálogo (los pagos anteriores al catálogo se suman al primero de su tipo)
+      const kindOf: Record<string, string> = {}
+      S.forEach((s: any) => s.payments.forEach((p: any) => { const n = pmName(p.method_id, p.method); kindOf[n] = p.method; const x = g[n] ||= [0, 0, 0]; x[0]++; x[1] += +p.amount_native; x[2] += +p.usd }))
+      const rows: (string | number)[][] = Object.entries(g).map(([n, x]) => [n, x[0], M[kindOf[n] as Method]?.cur === 'USD' || isCL() ? usd(Math.round(x[1] * 100)) : 'Bs ' + num(x[1]), x[2]])
       const rf = N.reduce((a: number, n: any) => a + +n.total, 0); if (rf) rows.push(['Reintegros por devoluciones', N.length, '', -rf])
       return { cols: ['Método', 'Pagos', 'Monto en moneda original', 'Equivalente $'], money: [3], sum: [1, 3], rows } }
     case 'vendedor': { const g: Record<string, number[]> = {}; S.forEach((s: any) => { const x = g[s.user_id] ||= [0, 0]; x[0]++; x[1] += +s.total })

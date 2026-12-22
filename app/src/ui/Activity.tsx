@@ -3,13 +3,14 @@ import { useState } from 'react'
 import { sb } from '../lib/supabase'
 import { usd, fdate, ftime, ROLES } from '../lib/format'
 import { isCL } from '../lib/country'
+import { kindLabel, type Method } from '../lib/pos'
 import { useLoad, Loading } from './kit'
 import { useSession } from '../lib/session'
 
 type Row = { id: number; created_at: string; user_id: string | null; action: string; entity: string | null; entity_id: string | null; changes: Record<string, any> | null; reason: string | null }
 
 const MONEY = /^(costo|precio_|limite_credito)/
-const LABEL: Record<string, string> = { iva: 'IVA', igtf: 'IGTF', igtf_tasa: 'tasa IGTF', rif: isCL() ? 'RUT' : 'RIF', razon_social: 'razón social', descuento_maximo: 'descuento máximo', pais: 'país', emision_fiscal: 'emisión fiscal', listas_de_precios: 'listas de precios', menus: 'menús', tasa_automatica: 'tasa automática', limite_credito: 'límite de crédito', lista_de_precios: 'lista de precios', codigo: 'código', filas: 'filas' }
+const LABEL: Record<string, string> = { iva: 'IVA', igtf: 'IGTF', igtf_tasa: 'tasa IGTF', rif: isCL() ? 'RUT' : 'RIF', razon_social: 'razón social', descuento_maximo: 'descuento máximo', pais: 'país', emision_fiscal: 'emisión fiscal', listas_de_precios: 'listas de precios', menus: 'menús', tasa_automatica: 'tasa automática', limite_credito: 'límite de crédito', lista_de_precios: 'lista de precios', codigo: 'código', filas: 'filas', pide_referencia: 'pide referencia' }
 const label = (k: string) => LABEL[k] ?? (k.startsWith('precio_') ? 'precio ' + k.slice(7) : k.replace(/_/g, ' '))
 
 /** Valor legible: montos en moneda, sí/no, roles, listas. */
@@ -18,13 +19,14 @@ export function fmtVal(k: string, v: any): string {
   if (typeof v === 'boolean') return v ? 'sí' : 'no'
   if (MONEY.test(k) && typeof v === 'number') return usd(v)
   if (k === 'rol') return ROLES[v] || String(v)
+  if (k === 'tipo') return kindLabel(v as Method)
   if (k === 'iva' || k === 'igtf_tasa' || k === 'descuento_maximo') return Number(v) + ' %'
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' && x ? x.name ?? x.key ?? JSON.stringify(x) : String(x))).join(', ') || 'ninguno'
   if (typeof v === 'object') return Object.entries(v).map(([a, b]) => `${a}: ${Array.isArray(b) ? b.length : b}`).join(' · ')
   return String(v)
 }
 
-export const FILTERS: [string, string][] = [['', 'Todo'], ['producto', 'Productos y precios'], ['comercio', 'Configuración'], ['usuario', 'Usuarios y permisos'], ['cliente', 'Clientes'], ['exportacion', 'Exportaciones']]
+export const FILTERS: [string, string][] = [['', 'Todo'], ['producto', 'Productos y precios'], ['comercio', 'Configuración'], ['usuario', 'Usuarios y permisos'], ['cliente', 'Clientes'], ['metodo_pago', 'Métodos de pago'], ['exportacion', 'Exportaciones']]
 
 /** Lista del registro. Con entityId muestra solo un registro (ej. el historial de un producto). */
 export default function Activity({ entity, entityId, limit = 200, filters }: { entity?: string; entityId?: string; limit?: number; filters?: boolean }) {

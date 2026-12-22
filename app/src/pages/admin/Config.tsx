@@ -6,6 +6,7 @@ import { audit } from '../../lib/data'
 import { useLoad, Loading, Modal, Field, Credentials, useToast, LogoPicker } from '../../ui/kit'
 import UserMenus from '../../ui/UserMenus'
 import Activity from '../../ui/Activity'
+import PayMethods from '../../ui/PayMethods'
 import { cfg, isCL, docWarning, fiscalMissing, idFmt } from '../../lib/country'
 
 export default function Config() {
@@ -51,6 +52,7 @@ export default function Config() {
       <div className="tools" style={{ marginTop: 10 }}><button className="btn ghost" onClick={() => setList(true)}>+ Nueva lista</button><button className="btn ghost" onClick={() => setBulk(true)}>Ajuste masivo de precios</button></div>
       <p className="note">Cada cliente tiene su lista asignada en Clientes. Los precios de cada producto se editan en Inventario.</p>
       <h3 style={{ marginTop: 16 }}>Plan</h3><p className="note">Plan <b>{c.plan}</b>. Próximo documento con prefijo <b>{c.prefix}</b>. Para cambiar de plan o agregar administradores, contacta a soporte.</p></div>
+    <div className="panel"><h3>Métodos de pago</h3><PayMethods /></div>
     <div className="panel" style={{ gridColumn: '1/-1' }}><h3>Registro de actividad</h3><p className="note">Cambios de precios, costos, configuración, usuarios y clientes, y las exportaciones de datos: quién, cuándo, el valor anterior y el nuevo.</p><Activity filters limit={150} /></div>
     {list && <NewList onClose={() => setList(false)} onDone={async () => { setList(false); await refresh() }} />}
     {bulk && <BulkPrices onClose={() => setBulk(false)} />}

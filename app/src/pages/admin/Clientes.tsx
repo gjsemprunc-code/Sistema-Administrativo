@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { usd, bs, fdate } from '../../lib/format'
-import { methods, M, curWord, type Method } from '../../lib/pos'
+import { curWord, payMethods, pmKey, pmName, useCatalog } from '../../lib/pos'
 import { cfg, docWarning, idFmt, isCL } from '../../lib/country'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import FiscalFields, { emptyFiscal, fiscalRow } from '../../ui/FiscalFields'
@@ -46,23 +46,24 @@ function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => v
   const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'; const toast = useToast()
   const { data, error, reload } = useLoad(async () => {
     const [b, s, r] = await Promise.all([rpc<number>('customer_balance', { p_customer: k.id }), sb.from('sales').select('id,number,created_at,total,status').eq('customer_id', k.id).order('created_at', { ascending: false }).limit(30),
-      sb.from('receipts').select('id,created_at,method,amount_native,usd').eq('customer_id', k.id).order('created_at', { ascending: false }).limit(30)])
+      sb.from('receipts').select('id,created_at,method,method_id,amount_native,usd').eq('customer_id', k.id).order('created_at', { ascending: false }).limit(30)])
     if (s.error) throw new Error(s.error.message); if (r.error) throw new Error(r.error.message)
     return { bal: Number(b), sales: s.data as any[], receipts: r.data as any[] }
   }, [k.id])
-  const [m, setM] = useState<Method>('pm'); const [amt, setAmt] = useState(''); const [busy, setBusy] = useState(false)
+  useCatalog(); const rcM = payMethods().filter((x) => x.kind !== 'credito')
+  const [mk, setM] = useState(() => pmKey(rcM.find((x) => x.kind === 'pm') || rcM[0])); const sel = rcM.find((x) => pmKey(x) === mk) || rcM[0]; const m = sel.kind; const [amt, setAmt] = useState(''); const [busy, setBusy] = useState(false)
   if (!data) return <Modal title={k.name} onClose={onClose}><Loading error={error} /></Modal>
   const pay = async () => { const v = parseFloat(amt); if (!(v > 0)) return toast('Escribe el monto'); setBusy(true)
-    try { await rpc('register_receipt', { p_customer: k.id, p_method: m, p_amount: v }); toast('Abono registrado'); setAmt(''); reload(); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+    try { await rpc('register_receipt', { p_customer: k.id, p_method: sel.id || sel.kind, p_amount: v }); toast('Abono registrado'); setAmt(''); reload(); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   const ph = (k.phone || '').replace(/\D/g, ''); const wa = ph.length >= (cfg().phonePrefix === '56' ? 9 : 10) ? `https://wa.me/${ph.startsWith(cfg().phonePrefix) ? ph : cfg().phonePrefix + ph.replace(/^0/, '')}?text=${encodeURIComponent(`Hola ${k.name.split(' ')[0]}, te saluda ${co.name}. Tu saldo pendiente es de ${usd(data.bal)} (${bs(data.bal, co.rate)} a la tasa de hoy). ¡Gracias!`)}` : ''
   const hist = [...data.sales.map((s) => ({ t: s.created_at, txt: `Compra ${s.number}${s.status !== 'ok' ? ' (' + (s.status === 'devuelta' ? 'devuelta' : 'devolución parcial') + ')' : ''}`, v: Number(s.total), neg: false })),
-    ...data.receipts.map((r) => ({ t: r.created_at, txt: r.method === 'saldo' ? 'Nota de crédito (saldo a favor)' : 'Abono · ' + (M[r.method as Method]?.n || r.method), v: Number(r.usd), neg: true }))].sort((a, b) => b.t.localeCompare(a.t))
+    ...data.receipts.map((r) => ({ t: r.created_at, txt: r.method === 'saldo' ? 'Nota de crédito (saldo a favor)' : 'Abono · ' + pmName(r.method_id, r.method), v: Number(r.usd), neg: true }))].sort((a, b) => b.t.localeCompare(a.t))
   return <Modal title={k.name} onClose={onClose} wide>
     <p className="sub" style={{ margin: 0 }}>{idFmt(k.doc) || 'Sin ' + cfg().idShort} · {k.phone || 'sin teléfono'} · lista {co.price_lists.find((l) => l.key === k.price_list)?.name || 'Detal'}{k.credit_limit ? ' · límite ' + usd(k.credit_limit) : ''}</p>
     <div className="kpis" style={{ margin: 0 }}><div className={'kpi' + (data.bal > 0 ? ' hi' : '')}><small>Saldo pendiente</small><span className="num">{usd(Math.max(0, data.bal))}</span><em>{bs(Math.max(0, data.bal), co.rate)}</em></div>
       <div className="kpi"><small>Total comprado</small><span className="num">{usd(data.sales.reduce((a, s) => a + Number(s.total), 0))}</span><em>{data.sales.length} compras recientes</em></div></div>
     {data.bal > 0 && <><div className="fgrid" style={{ alignItems: 'end' }}>
-      <Field label="Método del abono" id="rc-m"><select id="rc-m" value={m} onChange={(e) => setM(e.target.value as Method)}>{methods().filter((x) => x.k !== 'credito').map((x) => <option key={x.k} value={x.k}>{x.n}</option>)}</select></Field>
+      <Field label="Método del abono" id="rc-m"><select id="rc-m" value={mk} onChange={(e) => setM(e.target.value)}>{rcM.map((x) => <option key={pmKey(x)} value={pmKey(x)}>{x.name}</option>)}</select></Field>
       <Field label={`Monto en ${curWord(m)}`} id="rc-a"><input id="rc-a" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={amt} onChange={(e) => setAmt(e.target.value)} /></Field></div>
       <div className="tools"><button className="btn" onClick={pay} disabled={busy}>Registrar abono</button>{wa && <a className="btn" style={{ background: '#128c4a', display: 'inline-grid', placeItems: 'center', textDecoration: 'none' }} href={wa} target="_blank" rel="noopener noreferrer">Cobrar por WhatsApp</a>}</div></>}
     {admin && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={onEdit}>Editar datos del cliente</button>}

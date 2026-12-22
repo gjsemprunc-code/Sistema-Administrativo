@@ -2,7 +2,7 @@ import { isCL } from '../../lib/country'
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { usd, fdate } from '../../lib/format'
-import { methods, curWord, fmtNative, type Method } from '../../lib/pos'
+import { curWord, fmtNative, payMethods, pmKey, pmSend, type Method } from '../../lib/pos'
 import { EXPENSE_CATS } from '../../lib/data'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 
@@ -34,13 +34,13 @@ export default function Gastos() {
 }
 
 function NewExpense({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const toast = useToast(); const [f, setF] = useState({ category: EXPENSE_CATS[0], method: 'pm', amount: '', description: '' }); const [busy, setBusy] = useState(false)
+  const toast = useToast(); const exM = payMethods().filter((m) => m.kind !== 'credito'); const [f, setF] = useState({ category: EXPENSE_CATS[0], method: pmKey(exM.find((m) => m.kind === 'pm') || exM[0]), amount: '', description: '' }); const [busy, setBusy] = useState(false)
   const save = async () => { const a = parseFloat(f.amount); if (!(a > 0)) return toast('Escribe el monto'); if (f.description.trim().length < 2) return toast('Escribe una descripción'); setBusy(true)
-    try { await rpc('register_expense', { p: { kind: 'gasto', category: f.category, method: f.method, amount_native: a, description: f.description.trim(), from_shift: false } }); toast('Gasto registrado'); onDone() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+    try { await rpc('register_expense', { p: { kind: 'gasto', category: f.category, ...pmSend(exM, f.method), amount_native: a, description: f.description.trim(), from_shift: false } }); toast('Gasto registrado'); onDone() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <Modal title="Registrar gasto" onClose={onClose}><div className="fgrid">
     <Field label="Categoría" id="ex-c"><select id="ex-c" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{EXPENSE_CATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
-    <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{methods().filter((m) => m.k !== 'credito').map((m) => <option key={m.k} value={m.k}>{m.n}</option>)}</select></Field>
-    <Field label={`Monto en ${curWord(f.method as Method)}`} id="ex-a"><input id="ex-a" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+    <Field label="Pagado con" id="ex-m"><select id="ex-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{exM.map((m) => <option key={pmKey(m)} value={pmKey(m)}>{m.name}</option>)}</select></Field>
+    <Field label={`Monto en ${curWord(pmSend(exM, f.method).method)}`} id="ex-a"><input id="ex-a" type="number" min={0} step={isCL() ? 1 : 0.01} inputMode={isCL() ? 'numeric' : 'decimal'} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
     <Field label="Descripción" id="ex-d"><input id="ex-d" maxLength={80} placeholder="Ej.: alquiler de noviembre" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
     <p className="note">Los gastos pagados desde la caja los registra el cajero en su turno; aquí van los pagados por banco o fuera de la caja.</p>
     <button className="btn big" onClick={save} disabled={busy}>Guardar gasto</button></Modal>

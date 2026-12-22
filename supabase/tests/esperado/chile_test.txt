@@ -6,5 +6,5 @@ bolívares rechazados: OK
 pan $12.990 con IVA: neto 1091597 + IVA 207403 = total 1299000 (esperado 1299000), IGTF 0, vuelto 201000
 3 panes + huevos exentos por transferencia sin referencia: total 4246000 (pesos enteros: true)
 con descuento 5 % y tarjeta: total 1234100 (pesos enteros: true)
-caja esperada: {"pm": 42460.00, "pos": 12341.00, "usd": 32990.00, "ves": 0.00, "zelle": 0.00}
+caja esperada: {"pm": 42460.00, "pos": 12341.00, "usd": 32990.00, "ves": 0.00, "zelle": 0.00, "metodos": {"<id>": 12341.00, "<id>": 42460.00}}
 la tasa BCV no toca a Chile: 1.0000

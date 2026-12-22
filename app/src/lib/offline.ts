@@ -17,7 +17,7 @@ export const loadCache = <T,>(uid: string, name: string): { at: number; data: T 
 // ---------- cola de ventas ----------
 export type Pending = {
   client_ref: string; payload: any; created_at: string
-  preview: { number?: string; customer: string | null; items: { name: string; qty: number; price: number; taxable: boolean }[]; sub: number; iva: number; total: number; desc: number; igtf: number; change: number; changeCur: 'USD' | 'VES'; rate: number; pays: { method: string; amount_native: number; reference?: string }[] }
+  preview: { number?: string; customer: string | null; items: { name: string; qty: number; price: number; taxable: boolean }[]; sub: number; iva: number; total: number; desc: number; igtf: number; change: number; changeCur: 'USD' | 'VES'; rate: number; pays: { method: string; method_id?: string; label?: string; amount_native: number; reference?: string }[] }
   error?: string
 }
 type State = { online: boolean; syncing: boolean; pending: Pending[]; failed: Pending[] }

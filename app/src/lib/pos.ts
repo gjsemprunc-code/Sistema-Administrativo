@@ -2,10 +2,12 @@
 export type Product = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; image_path?: string | null }
 export type Customer = { id: string; name: string; doc: string | null; phone: string | null; price_list: string; credit_limit: number; address?: string | null; comuna?: string | null; city?: string | null; email?: string | null; giro?: string | null }
 export type Line = { product_id: string; qty: number; discount: number }
-export type Pay = { method: Method; amount_native: number; reference?: string; usd: number; base: number; igtf: number }
+export type Pay = { method: Method; amount_native: number; reference?: string; usd: number; base: number; igtf: number; method_id?: string; label?: string }
 export type Method = 'usd' | 'ves' | 'pm' | 'pos' | 'zelle' | 'credito'
 
+import { useEffect, useState } from 'react'
 import { isCL } from './country'
+import { sb } from './supabase'
 // Los códigos internos son los mismos en los dos países; cambia el nombre que se muestra (y en Chile no hay Bs ni Zelle).
 const mk = (k: Method, ve: string, cl: string, cur: 'USD' | 'VES') => ({ k, cur, get n() { return isCL() ? cl : ve } })
 export const ALL_METHODS = [
@@ -17,6 +19,46 @@ export const methods = () => (isCL() ? ALL_METHODS.filter((m) => m.k !== 'ves' &
 /** Compatibilidad: lista de Venezuela. Usa methods() para respetar el país. */
 export const METHODS = ALL_METHODS
 export const M = Object.fromEntries(ALL_METHODS.map((m) => [m.k, m])) as Record<Method, (typeof ALL_METHODS)[number]>
+
+// ── Catálogo de métodos de pago del comercio (029). Cada método tiene un tipo (Method) que decide moneda, IGTF y caja.
+export type PM = { id: string; name: string; kind: Method; need_ref: boolean; active: boolean; sort: number }
+let CAT: PM[] = []
+const catSubs = new Set<() => void>()
+const setCatalog = (list: PM[], key?: string) => {
+  CAT = [...list].sort((a, b) => a.sort - b.sort)
+  if (key) try { localStorage.setItem(key, JSON.stringify(CAT)) } catch { /* sin almacenamiento */ }
+  catSubs.forEach((f) => f())
+}
+/** Carga el catálogo (primero la copia del equipo, para vender sin internet). */
+export async function loadCatalog(uid: string) {
+  const key = `cc:cache:pm:${uid}`
+  if (!CAT.length) try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (Array.isArray(c)) setCatalog(c) } catch { /* copia dañada */ }
+  const { data, error } = await sb.from('payment_methods').select('id,name,kind,need_ref,active,sort').order('sort')
+  if (!error && data) setCatalog(data as PM[], key)
+}
+/** Vuelve a dibujar el componente cuando cambia el catálogo. */
+export function useCatalog() {
+  const [, tick] = useState(0)
+  useEffect(() => { const f = () => tick((x) => x + 1); catSubs.add(f); return () => { catSubs.delete(f) } }, [])
+  return CAT
+}
+/** Todos los métodos del comercio (activos e inactivos). */
+export const catalog = () => CAT
+/** Métodos activos para cobrar. Si el catálogo todavía no cargó, los de siempre (sin id: el servidor usa el primero del tipo). */
+export const payMethods = (): PM[] => {
+  const a = CAT.filter((m) => m.active)
+  return a.length ? a : methods().map((m, i) => ({ id: '', name: m.n, kind: m.k, need_ref: needRef(m.k) && m.k !== 'pos', active: true, sort: i }))
+}
+/** Clave estable de un método (id, o el tipo si es de la lista de respaldo). */
+export const pmKey = (m: PM) => m.id || m.kind
+/** Nombre que se muestra: el del catálogo; si el registro es anterior al catálogo, el primero de su tipo. */
+export const pmName = (id: string | null | undefined, kind: string) =>
+  (id && CAT.find((m) => m.id === id)?.name) || CAT.find((m) => m.kind === kind)?.name || M[kind as Method]?.n || kind
+/** Datos a enviar al servidor por un método elegido en una lista (por su clave). */
+export const pmSend = (list: PM[], key: string) => { const m = list.find((x) => pmKey(x) === key) || list[0]; return { method: m.kind, method_id: m.id || undefined } }
+export const KIND_LABEL: Record<Method, string> = { usd: 'Efectivo en divisa', ves: 'Efectivo en bolívares', pm: 'Transferencia o pago móvil', pos: 'Tarjeta / punto de venta', zelle: 'Divisa digital (Zelle, Binance…)', credito: 'Crédito de la casa' }
+export const kindLabel = (k: Method) => (isCL() && k === 'usd' ? 'Efectivo' : isCL() && k === 'pm' ? 'Transferencia' : isCL() && k === 'pos' ? 'Tarjeta' : KIND_LABEL[k])
+
 export const FX: Method[] = ['usd', 'zelle']
 export const NEEDREF: Method[] = ['pm', 'zelle', 'pos']
 /** ¿Pide referencia? En Chile es opcional (transferencia) o no aplica (tarjeta). */
