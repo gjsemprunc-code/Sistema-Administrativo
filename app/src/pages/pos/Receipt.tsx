@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { can } from '../../lib/menus'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { pmName, fmtNative } from '../../lib/pos'
 import { Modal, useLoad, Loading, useToast } from '../../ui/kit'
@@ -9,7 +10,7 @@ import { isCL, cfg, grossOf, idFmt } from '../../lib/country'
 import ReturnModal from './Return'
 
 async function loadSale(id: string) {
-  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total,fiscal_documents(*)), fiscal_documents(*), branches(name,is_main,address,comuna,city,phone,sii_code)').eq('id', id).single()
+  const { data, error } = await sb.from('sales').select('*, sale_items(id,sale_id,product_id,name,qty,price,list_price,discount_pct,tax_rate), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total,fiscal_documents(*)), fiscal_documents(*), branches(name,is_main,address,comuna,city,phone,sii_code)').eq('id', id).single()
   if (error) throw new Error(error.message)
   return data as any
 }
@@ -38,9 +39,9 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
   const waLink = (phone: string) => { const d = phone.replace(/\D/g, ''); const pp = cfg().phonePrefix, ph = d.startsWith(pp) ? d : pp + d.replace(/^0/, ''); return `https://wa.me/${ph}?text=${encodeURIComponent(waText())}` }
 
   return <Modal title={'Documento ' + s.number} onClose={onClose} wide={mode === 'carta'}>
-    {fd && <FiscalStatus fd={fd} admin={me!.role === 'admin'} onChange={reload} />}
+    {fd && <FiscalStatus fd={fd} admin={can(me, 'supervisa')} onChange={reload} />}
     {(s.credit_notes || []).map((n: any) => { const nf = (n.fiscal_documents || [])[0] as FD | undefined
-      return nf ? <FiscalStatus key={nf.id} fd={nf} label={n.number} admin={me!.role === 'admin'} onChange={reload} /> : null })}
+      return nf ? <FiscalStatus key={nf.id} fd={nf} label={n.number} admin={can(me, 'supervisa')} onChange={reload} /> : null })}
     {mode === 'ticket' ? <div className="inv-doc ticket">
       <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {idFmt(co.rif)}<br />{co.address}{brLine && <><br />{brLine}</>}</div><hr />
       {docTitle} {fd?.folio ? 'Folio Nº ' + fd.folio : s.number}<br />{fd && <>Venta {s.number}{fd.control_number ? ' · Control ' + fd.control_number : ''}<br /></>}{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${idFmt(k.doc)}` : fd ? 'Consumidor final' : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />

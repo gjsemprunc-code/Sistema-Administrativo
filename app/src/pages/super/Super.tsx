@@ -3,7 +3,7 @@ import { sb, rpc } from '../../lib/supabase'
 import { usd, fdate, ftime, ROLES, PLANS } from '../../lib/format'
 import { Modal, Field, Credentials, useLoad, Loading, useToast, LogoPicker } from '../../ui/kit'
 import { uploadLogo } from '../../lib/logo'
-import { MENU_OPTS, ALL_MENUS, type Menus } from '../../lib/menus'
+import { MENU_OPTS, ALL_MENUS, COMPANY_ROLES, type Menus, type Role } from '../../lib/menus'
 import UserMenus from '../../ui/UserMenus'
 import { COUNTRIES, type Country } from '../../lib/country'
 
@@ -85,7 +85,7 @@ const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 
 function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred) => void }) {
   const [f, setF] = useState({ name: '', business_type: '', rif: '', phone: '', plan: 'prueba', prefix: '', admin_name: '', admin_username: '' }); const [quick, setQuick] = useState(false); const [ctry, setCtry] = useState<Country>('VE')
-  const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [logo, setLogo] = useState<File | null>(null); const toast = useToast(); const [menus, setMenus] = useState(ALL_MENUS)
+  const [touched, setTouched] = useState({ u: false, p: false }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [logo, setLogo] = useState<File | null>(null); const toast = useToast(); const [menus, setMenus] = useState<RM>(ALL_MENUS)
   const set = (k: string, v: string) => setF((o) => {
     const n = { ...o, [k]: v }
     if (k === 'name') { if (!touched.u) n.admin_username = slug(v) + '.admin'; if (!touched.p) n.prefix = v.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() }
@@ -96,7 +96,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
     setBusy(true)
     try { const r = await rpc('create_company', { p: f })
       if (quick || ctry !== 'VE') { try { await rpc('update_company', { p_id: r.company_id, p: { ...(quick ? { show_receipt: false } : {}), ...(ctry !== 'VE' ? { country: ctry } : {}) } }) } catch (e: any) { toast('Comercio creado, pero el país o la venta rápida no se guardaron: ' + e.message + '. Ajústalo desde Gestionar.') } }
-      const full = menus.admin.length === ALL_MENUS.admin.length && menus.empleado.length === ALL_MENUS.empleado.length
+      const full = COMPANY_ROLES.every((r) => menus[r].length === ALL_MENUS[r].length)
       if (!full) { try { await rpc('set_company_menus', { p_id: r.company_id, p: menus }) } catch (e: any) { toast('Comercio creado, pero el menú no se guardó: ' + e.message + '. Ajústalo desde Gestionar.') } }
       if (logo) { try { await uploadLogo(r.company_id, logo) } catch (e: any) { toast('Comercio creado, pero el logo no se pudo subir: ' + e.message + '. Súbelo desde Gestionar.') } }
       onDone({ company: f.name, list: [{ name: f.admin_name, role: 'Administrador', username: r.username, password: r.password }] }) }
@@ -155,28 +155,29 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
     {nu ? <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid">
       <Field label="Nombre" id="nu-n"><input id="nu-n" value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} /></Field>
       <Field label="Usuario" id="nu-u"><input id="nu-u" autoCapitalize="none" value={nu.username} onChange={(e) => setNu({ ...nu, username: e.target.value })} placeholder={slug(co.name) + '.nombre'} /></Field>
-      <Field label="Rol" id="nu-r"><select id="nu-r" value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value })}><option value="empleado">Vendedor</option><option value="admin">Administrador</option></select></Field></div>
+      <Field label="Rol" id="nu-r"><select id="nu-r" value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value })}><option value="empleado">Vendedor</option><option value="supervisor">Supervisor</option><option value="inventario">Inventario</option><option value="compras">Compras</option><option value="admin">Administrador</option></select></Field></div>
       <div className="tools" style={{ marginTop: 10 }}><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { const r = await rpc('create_user', { p_company: co.id, p_name: nu.name, p_username: nu.username, p_role: nu.role }); onCred({ company: co.name, list: [{ name: nu.name, role: ROLES[nu.role], username: r.username, password: r.password }] }); setNu(null); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }}>Crear usuario</button><button className="btn ghost" onClick={() => setNu(null)}>Cancelar</button></div></div>
       : <button className="btn ghost" onClick={() => setNu({ name: '', username: '', role: 'empleado' })}>+ Agregar usuario</button>}
   </Modal>
 }
 
-function MenuEditor({ value, onChange }: { value: { admin: string[]; empleado: string[] }; onChange: (v: { admin: string[]; empleado: string[] }) => void }) {
-  const tog = (role: 'admin' | 'empleado', id: string) => { const l = value[role]; onChange({ ...value, [role]: l.includes(id) ? l.filter((x) => x !== id) : [...l, id] }) }
-  return <div className="menus">{(['admin', 'empleado'] as const).map((role) => <fieldset key={role}><legend>{role === 'admin' ? 'Administrador' : 'Vendedor'} <span className="sub">({value[role].length} de {MENU_OPTS[role].length})</span></legend>
+type RM = Record<Role, string[]>
+function MenuEditor({ value, onChange }: { value: RM; onChange: (v: RM) => void }) {
+  const tog = (role: Role, id: string) => { const l = value[role]; onChange({ ...value, [role]: l.includes(id) ? l.filter((x) => x !== id) : [...l, id] }) }
+  return <div className="menus">{COMPANY_ROLES.map((role) => <fieldset key={role}><legend>{ROLES[role]} <span className="sub">({value[role].length} de {MENU_OPTS[role].length})</span></legend>
     {MENU_OPTS[role].map(([id, label]) => <label key={id} className="chk"><input type="checkbox" checked={value[role].includes(id)} onChange={() => tog(role, id)} /> {label}</label>)}
     <label className="chk sub"><input type="checkbox" checked disabled /> Mi cuenta (siempre)</label></fieldset>)}</div>
 }
 
 function CompanyMenus({ co, onChange }: { co: Co; onChange: () => void }) {
-  const toast = useToast(); const init = { admin: co.menus?.admin || ALL_MENUS.admin, empleado: co.menus?.empleado || ALL_MENUS.empleado }
+  const toast = useToast(); const init = Object.fromEntries(COMPANY_ROLES.map((r) => [r, co.menus?.[r] || ALL_MENUS[r]])) as RM
   const [v, setV] = useState(init); const [busy, setBusy] = useState(false)
-  const dirty = JSON.stringify([...v.admin].sort()) !== JSON.stringify([...init.admin].sort()) || JSON.stringify([...v.empleado].sort()) !== JSON.stringify([...init.empleado].sort())
-  const save = async () => { if (!v.admin.length || !v.empleado.length) return toast('Cada rol debe tener al menos una sección'); setBusy(true)
-    const full = v.admin.length === ALL_MENUS.admin.length && v.empleado.length === ALL_MENUS.empleado.length
+  const key = (m: RM) => JSON.stringify(COMPANY_ROLES.map((r) => [...m[r]].sort())); const dirty = key(v) !== key(init)
+  const save = async () => { if (COMPANY_ROLES.some((r) => !v[r].length)) return toast('Cada rol debe tener al menos una sección'); setBusy(true)
+    const full = COMPANY_ROLES.every((r) => v[r].length === ALL_MENUS[r].length)
     try { await rpc('set_company_menus', { p_id: co.id, p: full ? null : v }); toast('Menú actualizado. Los usuarios lo verán al volver a entrar o recargar.'); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <><MenuEditor value={v} onChange={setV} />
-    <div className="tools" style={{ marginTop: 0 }}><button className="btn" disabled={busy || !dirty} onClick={save}>Guardar menú</button><button className="btn ghost" disabled={busy} onClick={() => setV({ admin: ALL_MENUS.admin, empleado: ALL_MENUS.empleado })}>Habilitar todo</button></div></>
+    <div className="tools" style={{ marginTop: 0 }}><button className="btn" disabled={busy || !dirty} onClick={save}>Guardar menú</button><button className="btn ghost" disabled={busy} onClick={() => setV(ALL_MENUS)}>Habilitar todo</button></div></>
 }
 
 function UserTable({ list, companies, showCo, onCred, onChange }: { list: Prof[]; companies: Co[]; showCo?: boolean; onCred: (c: Cred) => void; onChange: () => void }) {
@@ -200,7 +201,7 @@ function UserManage({ u, co, coName, onClose, onCred, onChange }: { u: Prof; co?
     <p className="sub" style={{ margin: 0 }}>{coName} · usuario <code>{u.username}</code> · {u.active ? 'activo' : 'inactivo'}</p>
     <div className="fgrid">
       <Field label="Nombre" id="um-n"><input id="um-n" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-      <Field label="Rol" id="um-r"><select id="um-r" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="empleado">Vendedor</option><option value="admin">Administrador</option></select></Field>
+      <Field label="Rol" id="um-r"><select id="um-r" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="empleado">Vendedor</option><option value="supervisor">Supervisor</option><option value="inventario">Inventario</option><option value="compras">Compras</option><option value="admin">Administrador</option></select></Field>
     </div>
     <div className="tools"><button className="btn" disabled={busy || !changed} onClick={() => act(() => rpc('update_user', { p_user: u.id, p_name: f.name, p_role: f.role }), 'Usuario actualizado')}>Guardar cambios</button></div>
     <h3 style={{ margin: '6px 0 0' }}>Menú que puede ver</h3>
@@ -226,7 +227,7 @@ function NewUser({ companies, initial, onClose, onDone }: { companies: Co[]; ini
     <div className="fgrid">
       <Field label="Nombre" id="nw-n"><input id="nw-n" value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
       <Field label="Usuario" id="nw-u"><input id="nw-u" autoCapitalize="none" value={f.username} onChange={(e) => { setTouched(true); set('username', e.target.value) }} /></Field>
-      <Field label="Rol" id="nw-r"><select id="nw-r" value={f.role} onChange={(e) => set('role', e.target.value)}><option value="empleado">Vendedor</option><option value="admin">Administrador</option></select></Field>
+      <Field label="Rol" id="nw-r"><select id="nw-r" value={f.role} onChange={(e) => set('role', e.target.value)}><option value="empleado">Vendedor</option><option value="supervisor">Supervisor</option><option value="inventario">Inventario</option><option value="compras">Compras</option><option value="admin">Administrador</option></select></Field>
     </div>
     <p className="note">La contraseña se genera en el servidor y se muestra una sola vez.</p>
     <button className="btn big" onClick={save} disabled={busy}>{busy ? 'Creando…' : 'Crear usuario'}</button>
@@ -255,7 +256,7 @@ export function SuperUsuarios() {
     <div className="tools">
       <CoSelect companies={data.companies} value={f.co} onChange={(co) => setF({ ...f, co })} counts={counts} />
       <input className="search" placeholder="Buscar por nombre o usuario…" aria-label="Buscar usuario" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
-      <select className="inp" aria-label="Rol" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="todos">Todos los roles</option><option value="admin">Administradores</option><option value="empleado">Vendedores</option></select>
+      <select className="inp" aria-label="Rol" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="todos">Todos los roles</option><option value="admin">Administradores</option><option value="supervisor">Supervisores</option><option value="inventario">Inventario</option><option value="compras">Compras</option><option value="empleado">Vendedores</option></select>
       <select className="inp" aria-label="Estado" value={f.st} onChange={(e) => setF({ ...f, st: e.target.value })}><option value="activos">Activos</option><option value="inactivos">Inactivos</option><option value="todos">Activos e inactivos</option></select>
       <button className="btn" onClick={() => setCreating(true)}>+ Nuevo usuario</button>
     </div>

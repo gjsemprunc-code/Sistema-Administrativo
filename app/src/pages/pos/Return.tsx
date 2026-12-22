@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { can } from '../../lib/menus'
 import { usd, bs } from '../../lib/format'
 import { Modal, Field, useLoad, Loading, useToast } from '../../ui/kit'
 import { kindName } from '../../lib/pos'
@@ -17,7 +18,7 @@ async function returned(saleId: string) {
 
 /** Devolución parcial o total. El vendedor necesita usuario y clave de un administrador (se verifican en el servidor). */
 export default function ReturnModal({ sale, onClose, onDone }: { sale: any; onClose: () => void; onDone: (num: string) => void }) {
-  const { me } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
+  const { me } = useSession(); const co = me!.company!; const toast = useToast(); const admin = can(me, 'supervisa')
   const { data: done, error } = useLoad(() => returned(sale.id), [sale.id])
   const credit = (sale.payments as any[]).some((p) => p.method === 'credito')
   const [qty, setQty] = useState<Record<string, number>>({}); const [reason, setReason] = useState(REASONS[0])
@@ -52,8 +53,8 @@ export default function ReturnModal({ sale, onClose, onDone }: { sale: any; onCl
     </div>
     {credit && <p className="note">Esta venta fue a crédito: la devolución se descuenta de lo que debe el cliente.</p>}
     <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} /> Regresar los productos al inventario (desmarcar si están dañados)</label>
-    {!admin && <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><b>Autorización del administrador</b><p className="note">El administrador escribe su usuario y contraseña en este equipo. Se verifica en el servidor y queda registrado.</p>
-      <div className="fgrid"><Field label="Usuario del administrador" id="au-u"><input id="au-u" autoCapitalize="none" autoComplete="off" value={au} onChange={(e) => setAu(e.target.value)} /></Field>
+    {!admin && <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><b>Autorización del supervisor o administrador</b><p className="note">Un supervisor o el administrador escribe su usuario y contraseña en este equipo. Se verifica en el servidor y queda registrado.</p>
+      <div className="fgrid"><Field label="Usuario del supervisor o administrador" id="au-u"><input id="au-u" autoCapitalize="none" autoComplete="off" value={au} onChange={(e) => setAu(e.target.value)} /></Field>
         <Field label="Contraseña" id="au-p"><input id="au-p" type="password" autoComplete="off" value={ap} onChange={(e) => setAp(e.target.value)} /></Field></div></div>}
     <div className="pstat okk">Total a reintegrar: <b>{usd(total)}</b>{co.country !== 'CL' && (method === 'ves' || method === 'pm') && <> · {bs(total, co.rate)}</>}</div>
     <button className="btn big" onClick={save} disabled={busy || !total}>{busy ? 'Emitiendo…' : 'Emitir nota de crédito'}</button>

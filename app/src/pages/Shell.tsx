@@ -5,7 +5,7 @@ import { Brand, CoLogo } from '../ui/kit'
 import NetStatus from '../ui/NetStatus'
 import PendingAge from '../ui/PendingAge'
 import { useSync } from '../lib/offline'
-import { canSee } from '../lib/menus'
+import { canSee, ROLE_MENUS, type Role } from '../lib/menus'
 import { loadCatalog } from '../lib/pos'
 
 export type View = { id: string; label: string; roles: ('super' | 'admin' | 'empleado')[]; render: () => ReactNode }
@@ -14,7 +14,8 @@ export type View = { id: string; label: string; roles: ('super' | 'admin' | 'emp
 export default function Shell({ views, onRate }: { views: View[]; onRate: () => void }) {
   const { me, logout } = useSession(); const sync = useSync()
   const out = () => { if (sync.pending.length && !window.confirm(`Tienes ${sync.pending.length} ventas por sincronizar. Se enviarán cuando vuelvas a entrar con conexión en este equipo. ¿Salir de todas formas?`)) return; logout() }
-  const mine = views.filter((v) => me && v.roles.includes(me.role) && canSee(me, v.id))
+  // super: sus vistas; usuarios de comercio: las secciones de su rol (y 'Mi cuenta')
+  const mine = views.filter((v) => me && (me.role === 'super' ? v.roles.includes('super') : v.id === 'cuenta' || !!ROLE_MENUS[me.role as Role]?.includes(v.id)) && canSee(me, v.id))
   const pick = () => { const h = location.hash.slice(1); return mine.find((v) => v.id === h) ? h : mine[0]?.id }
   const [cur, setCur] = useState(pick)
   useEffect(() => { if (me?.company) loadCatalog(me.id).catch(() => {}) }, [me?.id, me?.company?.id])

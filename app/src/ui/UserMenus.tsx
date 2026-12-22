@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { rpc } from '../lib/supabase'
-import { MENU_OPTS, type Menus } from '../lib/menus'
+import { MENU_OPTS, type Menus, type Role } from '../lib/menus'
+import { ROLES } from '../lib/format'
 import { useToast } from './kit'
 
 /** Bloquear o desbloquear secciones del menú para un usuario. Lo bloqueado en el comercio no se puede habilitar aquí. */
 export default function UserMenus({ userId, role, userMenus, companyMenus, onSaved }: { userId: string; role: string; userMenus: string[] | null; companyMenus: Menus | undefined; onSaved: () => void }) {
-  const toast = useToast(); const r = role === 'admin' ? 'admin' : 'empleado'; const opts = MENU_OPTS[r]
+  const toast = useToast(); const r = (MENU_OPTS[role as Role] ? role : 'empleado') as Role; const opts = MENU_OPTS[r]
   const coOk = (id: string) => !companyMenus || !companyMenus[r] || companyMenus[r]!.includes(id)
   const init = userMenus || opts.map((o) => o[0])
   const [v, setV] = useState<string[]>(init); const [busy, setBusy] = useState(false)
@@ -14,7 +15,7 @@ export default function UserMenus({ userId, role, userMenus, companyMenus, onSav
     try { await rpc('set_user_menus', { p_user: userId, p }); toast(ok); onSaved() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   const all = v.length === opts.length
   return <div>
-    <div className="menus"><fieldset><legend>{r === 'admin' ? 'Administrador' : 'Vendedor'} <span className="sub">({opts.filter((o) => v.includes(o[0]) && coOk(o[0])).length} de {opts.length} visibles)</span></legend>
+    <div className="menus"><fieldset><legend>{ROLES[r]} <span className="sub">({opts.filter((o) => v.includes(o[0]) && coOk(o[0])).length} de {opts.length} visibles)</span></legend>
       {opts.map(([id, label]) => <label key={id} className={'chk' + (coOk(id) ? '' : ' sub')} title={coOk(id) ? '' : 'Bloqueado para todo el comercio (se cambia en Comercios → Gestionar)'}>
         <input type="checkbox" disabled={!coOk(id)} checked={coOk(id) && v.includes(id)} onChange={() => setV(v.includes(id) ? v.filter((x) => x !== id) : [...v, id])} /> {label}{!coOk(id) && ' 🔒'}</label>)}
       <label className="chk sub"><input type="checkbox" checked disabled /> Mi cuenta (siempre)</label></fieldset></div>

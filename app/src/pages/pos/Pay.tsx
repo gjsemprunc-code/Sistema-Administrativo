@@ -5,10 +5,11 @@ import { M, curWord, FX, addPay, suggest, igtfPct, fmtNative, payMethods, useCat
 import { isCL, rutOk, BOLETA_RUT_CENTS, fiscalMissing } from '../../lib/country'
 import { Modal, useToast } from '../../ui/kit'
 import { facturaFalta } from '../../ui/FiscalFields'
+import { can } from '../../lib/menus'
 
 export default function PayModal({ total, customer, balance, offline, onClose, onPaid }: {
   total: number; customer: Customer | null; balance: number; offline?: boolean; onClose: () => void
-  onPaid: (payments: { method: Method; method_id?: string; label?: string; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES', docType: 'nota' | 'boleta' | 'factura') => Promise<void>
+  onPaid: (payments: { method: Method; method_id?: string; label?: string; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES', docType: 'nota' | 'boleta' | 'factura', auth?: { auth_username: string; auth_password: string }) => Promise<void>
 }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
   useCatalog(); const list = payMethods()
@@ -17,6 +18,8 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
   const [amt, setAmt] = useState(() => suggest(total, list[0].kind, co.rate, igtfPct(co))); const [ref, setRef] = useState('')
   const pickM = (x: PM) => { setMid(pmKey(x)); setAmt(suggest(rem, x.kind, co.rate, igtfPct(co))); setRef('') }
   const fiscalOn = !!co.fiscal_provider
+  // crédito sobre el límite: lo autoriza un supervisor o administrador (el que vende, o con su usuario y clave)
+  const boss = can(me, 'supervisa'); const [over, setOver] = useState(false); const [au, setAu] = useState(''); const [ap, setAp] = useState('')
   const [docType, setDocType] = useState<'nota' | 'boleta' | 'factura'>(!fiscalOn ? 'nota' : isCL() ? 'boleta' : 'factura')
   const fx = co.igtf && FX.includes(m)
   const add = () => {
@@ -27,7 +30,10 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
       if (!customer) return toast('Para vender a crédito selecciona un cliente')
       const p = addPay(pays, total, m, v, co.rate, igtfPct(co))
       const disp = customer.credit_limit - balance - pays.filter((x) => x.method === 'credito').reduce((a, x) => a + x.base, 0)
-      if (customer.credit_limit > 0 && p.base > disp) return toast(`Supera el límite de crédito de ${customer.name}. Disponible: ${usd(Math.max(0, disp))}`)
+      if (customer.credit_limit > 0 && p.base > disp) {
+        if (boss) toast(`Sobre el límite de crédito de ${customer.name} (disponible ${usd(Math.max(0, disp))}): queda registrado que lo autorizaste`)
+        else if (!over || !au.trim() || !ap) { setOver(true); return toast(`Supera el límite de crédito de ${customer.name} (disponible ${usd(Math.max(0, disp))}). Para continuar, un supervisor o administrador debe autorizar con su usuario y clave.`) }
+      }
     }
     const p = { ...addPay(pays, total, m, v, co.rate, igtfPct(co), ref.trim() || undefined), method_id: sel.id || undefined, label: sel.name }; const next = [...pays, p]; setPays(next)
     const r2 = total - next.reduce((a, x) => a + x.base, 0); setAmt(suggest(r2, m, co.rate, igtfPct(co))); setRef('')
@@ -36,7 +42,7 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
     setBusy(true)
     if (docType === 'factura' && isCL() && facturaFalta(customer, rutOk)) { toast(facturaFalta(customer, rutOk)); setBusy(false); return }
     if (docType === 'boleta' && isCL() && total >= BOLETA_RUT_CENTS && !(customer?.doc && rutOk(customer.doc))) { toast('Boleta sobre 135 UF: selecciona el cliente con su RUT'); setBusy(false); return }
-    try { await onPaid(pays.map((p) => ({ method: p.method, method_id: p.method_id, label: p.label, amount_native: p.amount_native, reference: p.reference })), vcur, docType) }
+    try { await onPaid(pays.map((p) => ({ method: p.method, method_id: p.method_id, label: p.label, amount_native: p.amount_native, reference: p.reference })), vcur, docType, over && au.trim() ? { auth_username: au.trim().toLowerCase(), auth_password: ap } : undefined) }
     catch (e: any) { toast(e.message); setBusy(false) }
   }
   return <Modal title="Cobrar" onClose={busy ? () => {} : onClose}>
@@ -49,6 +55,10 @@ export default function PayModal({ total, customer, balance, offline, onClose, o
       : <p className="note" style={{ margin: 0 }}>Se emitirá <b>factura</b>{customer ? ' a ' + customer.name : ' a consumidor final'}.</p>)}
     <div className="pms">{list.map((x) => <button key={pmKey(x)} className={'pm' + (pmKey(x) === mid ? ' on' : '')} onClick={() => pickM(x)}>{x.name}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
+    {over && !boss && m === 'credito' && <div className="panel" style={{ margin: '8px 0', padding: 12 }}><b>Autorizar crédito sobre el límite</b>
+      <div className="fgrid"><div className="field"><label htmlFor="ov-u">Usuario del supervisor o administrador</label><input id="ov-u" autoCapitalize="none" autoComplete="off" value={au} onChange={(e) => setAu(e.target.value)} /></div>
+        <div className="field"><label htmlFor="ov-p">Su contraseña</label><input id="ov-p" type="password" autoComplete="new-password" value={ap} onChange={(e) => setAp(e.target.value)} /></div></div>
+      <p className="note" style={{ margin: 0 }}>Escríbanlas y vuelve a presionar «Agregar pago». La autorización queda en el registro de actividad.</p></div>}
     {offline && <p className="pstat due">Sin conexión: la venta se guardará en el equipo y se enviará al volver internet. Las ventas a crédito no están disponibles.</p>}
     {fx && <p className="note">Pago en divisas: se suma el IGTF de {String(igtfPct(co)).replace('.', ',')}% sobre lo que se aplica a la cuenta (no sobre el vuelto).</p>}
     <div className="fgrid" style={{ alignItems: 'end' }}>

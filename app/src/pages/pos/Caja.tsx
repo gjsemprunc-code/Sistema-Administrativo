@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { can } from '../../lib/menus'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { methods, M, fmtNative, payMethods, catalog, useCatalog, pmName, pmKey, pmSend, kindName, type Method } from '../../lib/pos'
 import { isCL, CASH_DEN, cashTol } from '../../lib/country'
@@ -43,7 +44,7 @@ async function load(uid: string, admin: boolean) {
 }
 
 export default function Caja() {
-  const { me } = useSession(); const admin = me!.role === 'admin'; const toast = useToast(); useCatalog()
+  const { me } = useSession(); const admin = can(me, 'supervisa'); const toast = useToast(); useCatalog()
   const { data, error, reload } = useLoad(() => load(me!.id, admin), [])
   const [den, setDen] = useState<Record<string, number>>({}); const [other, setOther] = useState<Record<string, string>>({})
   const [out, setOut] = useState(false); const [force, setForce] = useState<any>(null); const [busy, setBusy] = useState(false)

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { can } from '../../lib/menus'
 import { usd, bs, ftime } from '../../lib/format'
 import { productImgUrl } from '../../lib/logo'
 import { isCL, cfg, grossOf, docWarning, idFmt } from '../../lib/country'
@@ -37,7 +38,7 @@ async function load(uid: string) {
 type Loc = { branch_id: string; branch: string; warehouse_id: string; warehouse: string; branches: number }
 
 export default function Vender() {
-  const { me, refresh } = useSession(); const co = me!.company!; const toast = useToast(); const admin = me!.role === 'admin'
+  const { me, refresh } = useSession(); const co = me!.company!; const toast = useToast(); const admin = can(me, 'supervisa')
   const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null); const [err, setErr] = useState('')
   const reload = () => (!navigator.onLine && loadCache(me!.id, 'pos') ? Promise.reject(new Error('Failed to fetch')) : load(me!.id)).then((d) => { saveCache(me!.id, 'pos', d); setData(d) }).catch((e) => { const c = isNetErr(e) && loadCache<Awaited<ReturnType<typeof load>>>(me!.id, 'pos'); if (c) setData(c.data); else setErr(e.message) })
   const sync = useSync(); const offline = !sync.online; const [pend, setPend] = useState<Pending | null>(null)
@@ -128,10 +129,10 @@ export default function Vender() {
       <button className="btn big" disabled={!n} onClick={() => setPaying(true)}>Cobrar</button>
     </aside>
     {paying && <PayModal total={c.total} customer={customer} balance={bal} offline={offline} onClose={() => setPaying(false)}
-      onPaid={async (payments, changeCur, docType) => {
+      onPaid={async (payments, changeCur, docType, auth) => {
         const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, doc_type: docType, items: lines, payments }
         if (!offline) {
-          try { const r = await rpc('register_sale', { p: payload }); setPaying(false); clear(); reload()
+          try { const r = await rpc('register_sale', { p: { ...payload, ...auth } });   // la autorización no se guarda en el equipo setPaying(false); clear(); reload()
             if (r.fiscal_id) await rpc('fiscal_send', { p_doc: r.fiscal_id }).catch(() => {})   // emite el documento fiscal (si falla, queda pendiente y se reintenta solo)
             if (co.show_receipt === false) toast('Venta ' + r.number + ' registrada', { label: 'Ver comprobante', onClick: () => setDoc(r.id) }); else { setDoc(r.id); toast('Venta ' + r.number + ' registrada') } return }
           catch (e) { if (!isNetErr(e)) { if (/tasa/i.test((e as Error).message)) { await refresh(); throw new Error('La tasa del día cambió y ya se actualizó. Revisa los montos y vuelve a cobrar.') } throw e } }

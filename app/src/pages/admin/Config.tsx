@@ -98,15 +98,19 @@ export function Usuarios() {
   if (!data) return <Loading error={error} />
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); reload() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <>
-    <div className="tools"><button className="btn" onClick={() => setNu(true)}>+ Vendedor</button><span className="note">Los administradores los crea el proveedor del sistema.</span></div>
+    <div className="tools"><button className="btn" onClick={() => setNu(true)}>+ Usuario</button><span className="note">Los administradores los crea el proveedor del sistema.</span></div>
     <div className="scroll"><table><thead><tr><th>Nombre</th><th>Rol</th><th>Usuario</th>{brs && brs.length > 1 && <th>Sucursal</th>}<th>Estado</th><th /></tr></thead><tbody>
-      {data.map((u) => <tr key={u.id}><td><b>{u.name}</b>{u.must_change_password && <><br /><span className="sub">Debe cambiar su contraseña</span></>}</td><td>{ROLES[u.role]}</td><td><code>{u.username}</code></td>
+      {data.map((u) => <tr key={u.id}><td><b>{u.name}</b>{u.must_change_password && <><br /><span className="sub">Debe cambiar su contraseña</span></>}</td><td>{u.role === 'admin' ? ROLES[u.role] : <select className="inp" style={{ width: 'auto' }} aria-label={'Rol de ' + u.name} value={u.role} disabled={busy}
+          onChange={(e) => act(() => rpc('update_user', { p_user: u.id, p_name: u.name, p_role: e.target.value }), u.name + ' ahora es ' + ROLES[e.target.value])}>{STAFF.map((r) => <option key={r} value={r}>{ROLES[r]}</option>)}</select>}</td><td><code>{u.username}</code></td>
         {brs && brs.length > 1 && <td><select className="inp" style={{ width: 'auto' }} aria-label={'Sucursal de ' + u.name} value={u.branch_id || ''} disabled={busy}
           onChange={(e) => act(() => rpc('set_user_branch', { p_user: u.id, p_branch: e.target.value }), 'Sucursal de ' + u.name + ' actualizada')}>{brs.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></td>}
         <td>{u.active ? <span className="badge ok">Activo</span> : <span className="badge red">Inactivo</span>}</td>
-        <td className="r">{u.role === 'empleado' && <><button className="btn sm ghost" onClick={() => setMu(u.id)}>Menú</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); setCred({ name: u.name, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
+        <td className="r">{u.role !== 'admin' && <><button className="btn sm ghost" onClick={() => setMu(u.id)}>Menú</button>{' '}<button className="btn sm ghost" disabled={busy} onClick={async () => { try { const r = await rpc('reset_password', { p_user: u.id }); setCred({ name: u.name, role: ROLES[u.role], username: r.username, password: r.password }) } catch (e: any) { toast(e.message) } }}>Nueva clave</button>{' '}
           <button className="btn sm ghost" disabled={busy} onClick={() => act(() => rpc('set_user_active', { p_user: u.id, p_active: !u.active }), u.active ? 'Usuario desactivado: ya no puede entrar' : 'Usuario activado')}>{u.active ? 'Desactivar' : 'Activar'}</button></>}</td></tr>)}</tbody></table></div>
     <div className="panel" style={{ marginTop: 16 }}><h3>Qué puede hacer cada rol</h3><div className="cols3"><div><b>Administrador</b><p className="note">Todo el comercio: reportes, compras, gastos, inventario, costos, precios, devoluciones, usuarios y configuración.</p></div>
+      <div><b>Supervisor</b><p className="note">Vende y ve todas las ventas y turnos; fuerza cierres de caja, verifica pagos, hace devoluciones y autoriza con su clave devoluciones y ventas a crédito sobre el límite. Gastos y reportes sin costos ni utilidad.</p></div>
+      <div><b>Inventario</b><p className="note">Productos (sin cambiar precios de venta), costos, ajustes de existencia, traslados entre bodegas e importación.</p></div>
+      <div><b>Compras</b><p className="note">Proveedores, compras y sus pagos; crea y edita productos (sin cambiar precios de venta) y ve costos.</p></div>
       <div><b>Vendedor</b><p className="note">Vender, ver sus propias ventas, su turno de caja, consultar existencias sin costos y registrar clientes. Descuentos hasta el tope.</p></div>
       <div><b>Proveedor (super admin)</b><p className="note">Crea comercios y administradores, suspende cuentas y da soporte.</p></div></div></div>
     {mu && (() => { const u = data.find((x) => x.id === mu); return u && <Modal title={'Menú de ' + u.name} onClose={() => setMu(null)}><UserMenus key={(u.menus || []).join()} userId={u.id} role={u.role} userMenus={u.menus} companyMenus={c.menus} onSaved={() => { setMu(null); reload() }} /></Modal> })()}
@@ -115,13 +119,16 @@ export function Usuarios() {
   </>
 }
 
+const STAFF = ['empleado', 'supervisor', 'inventario', 'compras']
+
 function NewSeller({ onClose, onDone }: { onClose: () => void; onDone: (c: any) => void }) {
-  const { me } = useSession(); const c = me!.company!; const toast = useToast(); const [n, setN] = useState(''); const [u, setU] = useState(''); const [busy, setBusy] = useState(false)
+  const { me } = useSession(); const c = me!.company!; const toast = useToast(); const [role, setRole] = useState('empleado'); const [n, setN] = useState(''); const [u, setU] = useState(''); const [busy, setBusy] = useState(false)
   const base = c.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')[0] || 'tienda'
-  const save = async () => { setBusy(true); try { const r = await rpc('create_user', { p_company: c.id, p_name: n, p_username: u, p_role: 'empleado' }); onDone({ name: n, role: 'Vendedor', username: r.username, password: r.password }) } catch (e: any) { toast(e.message); setBusy(false) } }
-  return <Modal title="Nuevo vendedor" onClose={onClose}><div className="fgrid">
+  const save = async () => { setBusy(true); try { const r = await rpc('create_user', { p_company: c.id, p_name: n, p_username: u, p_role: role }); onDone({ name: n, role: ROLES[role], username: r.username, password: r.password }) } catch (e: any) { toast(e.message); setBusy(false) } }
+  return <Modal title="Nuevo usuario" onClose={onClose}><div className="fgrid">
+    <Field label="Rol" id="nu-r" full><select id="nu-r" value={role} onChange={(e) => setRole(e.target.value)}>{STAFF.map((r) => <option key={r} value={r}>{ROLES[r]}</option>)}</select></Field>
     <Field label="Nombre" id="nu-n"><input id="nu-n" value={n} onChange={(e) => { setN(e.target.value); if (!u || u.startsWith(base + '.')) setU(base + '.' + (e.target.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(' ')[0] || '')) }} /></Field>
     <Field label="Usuario" id="nu-u"><input id="nu-u" autoCapitalize="none" value={u} onChange={(e) => setU(e.target.value)} /></Field></div>
     <p className="note">La contraseña se genera en el servidor y se muestra una sola vez. Al entrar por primera vez deberá cambiarla.</p>
-    <button className="btn big" onClick={save} disabled={busy}>Crear vendedor</button></Modal>
+    <button className="btn big" onClick={save} disabled={busy}>Crear usuario</button></Modal>
 }

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { sb } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { can } from '../../lib/menus'
 import { usd, bs, fdate, ftime } from '../../lib/format'
 import { pmName, catalog, useCatalog } from '../../lib/pos'
 import { useLoad, Loading } from '../../ui/kit'
@@ -23,7 +24,7 @@ async function load(from: string, to: string) {
 
 export default function Ventas() {
   useCatalog()
-  const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'
+  const { me } = useSession(); const co = me!.company!; const admin = can(me, 'supervisa')
   const today = day(new Date()); const [from, setFrom] = useState(today); const [to, setTo] = useState(today)
   const [q, setQ] = useState(''); const [vu, setVu] = useState(''); const [vm, setVm] = useState(''); const [doc, setDoc] = useState<string | null>(null)
   const { data, error, reload } = useLoad(() => load(from, to), [from, to])

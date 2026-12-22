@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { rpc } from '../../lib/supabase'
-import { canSee } from '../../lib/menus'
+import { canSee, can } from '../../lib/menus'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, pmName, type Method } from '../../lib/pos'
@@ -85,7 +85,7 @@ function build(k: string, d: any, now: any, rate: number): Rep {
 }
 
 export default function Reportes() {
-  const { me } = useSession(); const co = me!.company!; const toast = useToast()
+  const { me } = useSession(); const co = me!.company!; const toast = useToast(); const costs = can(me, 'todo')
   const today = day(new Date()); const first = (() => { const x = new Date(); x.setDate(1); return day(x) })()
   const [k, setK] = useState('dia'); const [from, setFrom] = useState(first); const [to, setTo] = useState(today)
   const noRange = LIST.find((x) => x[0] === k)![2]
@@ -98,7 +98,11 @@ export default function Reportes() {
   const fnow = now && br ? (() => { const whs = new Set(now.warehouses.filter((w: any) => w.branch_id === br).map((w: any) => w.id)); const q: Record<string, number> = {}
     now.stock.forEach((x: any) => { if (whs.has(x.warehouse_id)) q[x.product_id] = (q[x.product_id] || 0) + Number(x.qty) }); return { ...now, products: now.products.map((p: any) => ({ ...p, stock: q[p.id] || 0 })) } })() : now
   const ready = noRange ? !!now : !!data
-  const rep = ready ? build(k, k === 'sucursal' ? data : fdata, fnow, co.rate) : null
+  const full = ready ? build(k, k === 'sucursal' ? data : fdata, fnow, co.rate) : null
+  // sin permiso de costos (supervisor): se quitan las columnas de costo y ganancia (el servidor ya los entrega en cero)
+  const rep = full && !costs ? (() => { const keep = full.cols.map((c, i) => i === 0 || !/costo|ganancia|resultado/i.test(c)), idx = keep.map((x, i) => (x ? i : -1)).filter((i) => i >= 0)
+    const nx = (l: number[]) => l.filter((i) => keep[i]).map((i) => idx.indexOf(i))
+    return { cols: idx.map((i) => full.cols[i]), money: nx(full.money), sum: nx(full.sum), rows: full.rows.map((r) => idx.map((i) => r[i])) } })() : full
   const brName = br ? branches.find((b: any) => b.id === br)?.name : ''
   const tot = rep ? rep.cols.map((_, i) => i === 0 ? 'Total' : rep.sum.includes(i) ? rep.rows.reduce((a, r) => a + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0) : '') : []
   const cell = (v: string | number, i: number) => rep!.money.includes(i) && typeof v === 'number' ? usd(v) : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : v
@@ -106,7 +110,7 @@ export default function Reportes() {
   const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
     downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await logExport(`el reporte ${title} a Excel (CSV)`, rep.rows.length); toast('Descargando ' + title) }
   return <>
-    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider) && (id !== 'sucursal' || multi)).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
+    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider) && (id !== 'sucursal' || multi) && (costs || !['utilidad', 'inventario'].includes(id))).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
     <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
       <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>

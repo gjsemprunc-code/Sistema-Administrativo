@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { sb, rpc } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
+import { can } from '../../lib/menus'
 import { usd, bs, fdate } from '../../lib/format'
 import { curWord, payMethods, pmKey, pmName, useCatalog } from '../../lib/pos'
 import { cfg, docWarning, idFmt, isCL } from '../../lib/country'
@@ -18,7 +19,7 @@ async function load(admin: boolean) {
 }
 
 export default function Clientes() {
-  const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'
+  const { me } = useSession(); const co = me!.company!; const admin = can(me, 'supervisa')
   const { data, error, reload } = useLoad(() => load(admin), [])
   const [q, setQ] = useState(''); const [open, setOpen] = useState<K | null>(null); const [edit, setEdit] = useState<K | 'new' | null>(null)
   if (!data) return <Loading error={error} />
@@ -43,7 +44,7 @@ export default function Clientes() {
 }
 
 function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => void; onEdit: () => void; onChange: () => void }) {
-  const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'; const toast = useToast()
+  const { me } = useSession(); const co = me!.company!; const admin = can(me, 'supervisa'); const toast = useToast()
   const { data, error, reload } = useLoad(async () => {
     const [b, s, r] = await Promise.all([rpc<number>('customer_balance', { p_customer: k.id }), sb.from('sales').select('id,number,created_at,total,status').eq('customer_id', k.id).order('created_at', { ascending: false }).limit(30),
       sb.from('receipts').select('id,created_at,method,method_id,amount_native,usd').eq('customer_id', k.id).order('created_at', { ascending: false }).limit(30)])
@@ -74,7 +75,7 @@ function CustomerView({ k, onClose, onEdit, onChange }: { k: K; onClose: () => v
 }
 
 function CustomerModal({ k, all, onClose, onDone }: { k: K | null; all: K[]; onClose: () => void; onDone: () => void }) {
-  const { me } = useSession(); const co = me!.company!; const admin = me!.role === 'admin'; const toast = useToast()
+  const { me } = useSession(); const co = me!.company!; const admin = can(me, 'supervisa'); const toast = useToast()
   const [f, setF] = useState({ name: k?.name || '', doc: k?.doc || '', phone: k?.phone || '', list: k?.price_list || 'detal', limit: k?.credit_limit ? (k.credit_limit / 100).toFixed(isCL() ? 0 : 2) : '' }); const [busy, setBusy] = useState(false); const [fx, setFx] = useState(emptyFiscal(k as any))
   const save = async () => {
     if (!f.name.trim()) return toast('Escribe el nombre')

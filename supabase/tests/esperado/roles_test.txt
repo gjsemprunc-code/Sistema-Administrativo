@@ -1,0 +1,19 @@
+RESULTADO:
+admin no crea administradores: OK
+admin crea supervisor: supervisor
+admin cambia rol inventario→compras→inventario: compras→inventario
+nombrar administrador: Solo el super administrador puede nombrar administradores
+vendedor: secciones vender,ventas,caja,inventario,clientes
+crédito sobre el límite: Supera el límite de crédito de Cliente Fiado. Disponible: $15.00
+con clave mala: Usuario o contraseña de administrador o supervisor incorrectos
+usuario de inventario no autoriza: OK
+con clave del supervisor: venta RP-000002
+devolución autorizada por el supervisor: OK
+vendedor no crea productos: OK
+vendedor ve ventas: 2, usuarios: 1
+supervisor: secciones inicio,vender,ventas,caja,inventario,gastos,clientes,reportes; ve ventas: 2, pagos: 2, turnos: 1, usuarios: 6; calcula la caja del vendedor: OK; vende a crédito sobre el límite sin pedir clave: RP-000003; devuelve sin clave ajena: OK; registra gasto: OK; reporte: 3 ventas, costo visible 0, inventario costo visible 0, product_costs 0; no lee el costo de los ítems: OK
+supervisor no ajusta existencia: OK, no compra: OK, no crea usuarios: OK, no configura: OK, precio tras intentar cambiarlo: 1000, ve el registro de actividad: 0
+inventario: secciones inventario; ajusta y traslada: Depósito 5.000; ve costos: 1; crea producto con precio: 700 existencia 0.000; edita nombre y costo: Aceite 1L; cambiar precio: Solo el administrador puede cambiar los precios de venta; ve movimientos: 8, ve ventas: 0; no abre turno: OK, no compra: OK, no ve reportes: OK
+compras: secciones inventario,compras; crea proveedor, compra y la paga: C-00001 pagada; ve costos: 2; no ajusta existencia: OK, no cambia precios: OK, ve ventas: 0
+administrador cambia precio: 1200, ve costos en reportes: true
+autorización registrada: 2
