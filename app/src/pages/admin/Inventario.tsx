@@ -9,6 +9,7 @@ import Activity from '../../ui/Activity'
 import { logoUrl, productImgUrl, uploadProductImage, removeProductImage } from '../../lib/logo'
 import { isCL, grossOf, netOf, cfg, idFmt } from '../../lib/country'
 import { can } from '../../lib/menus'
+import Conteos from './Conteos'
 
 type P = { id: string; code: string; barcode: string | null; name: string; category: string; prices: Record<string, number>; taxable: boolean; stock: number; min_stock: number; active: boolean; cost?: number; image_path?: string | null }
 
@@ -50,7 +51,7 @@ export default function Inventario() {
   const target = wh || loc?.main || ''
   const forWh = (w: string) => (raw && loc ? raw.map((p) => ({ ...p, stock: loc.qty(p.id, w) })) : raw || [])
   const [q, setQ] = useState(''); const [f, setF] = useState('todos'); const [edit, setEdit] = useState<P | 'new' | null>(null); const [adj, setAdj] = useState<P | null>(null)
-  const [tr, setTr] = useState<P | null>(null); const [moves, setMoves] = useState(false); const [imp, setImp] = useState(false); const [pdf, setPdf] = useState(false)
+  const [tr, setTr] = useState<P | null>(null); const [moves, setMoves] = useState(false); const [imp, setImp] = useState(false); const [pdf, setPdf] = useState(false); const [cnt, setCnt] = useState(false)
   const [sel, setSel] = useState<Set<string>>(new Set()); const [busyDel, setBusyDel] = useState(false)
   if (!data) return <Loading error={error} />
   const act = data.filter((p) => p.active), low = act.filter((p) => Number(p.stock) <= Number(p.min_stock))
@@ -90,7 +91,7 @@ export default function Inventario() {
       {multi && <select className="inp" style={{ width: 'auto', flex: '0 0 auto', maxWidth: 280 }} aria-label="Bodega" value={wh} onChange={(e) => setWh(e.target.value)}><option value="">Todas las bodegas (total)</option>{whs.map((w) => <option key={w.id} value={w.id}>{w.name}{w.branches && !w.branches.is_main ? ' · ' + w.branches.name : ''}</option>)}</select>}
       <div className="chips"><button className={'chip' + (f === 'todos' ? ' on' : '')} onClick={() => setF('todos')}>Todos</button><button className={'chip' + (f === 'bajo' ? ' on' : '')} onClick={() => setF('bajo')}>Por agotarse ({low.length})</button>
         {prod && <button className={'chip' + (f === 'inactivos' ? ' on' : '')} onClick={() => setF('inactivos')}>Inactivos ({data.length - act.length})</button>}</div>
-      {prod && <><button className="btn" onClick={() => setEdit('new')}>+ Producto</button>{stockOk && <button className="btn ghost" onClick={() => setImp(true)}>Importar lista</button>}<button className="btn ghost" onClick={() => setMoves(true)}>Movimientos</button>
+      {prod && <><button className="btn" onClick={() => setEdit('new')}>+ Producto</button>{stockOk && <button className="btn ghost" onClick={() => setImp(true)}>Importar lista</button>}<button className="btn ghost" onClick={() => setMoves(true)}>Movimientos</button>{stockOk && <button className="btn ghost" onClick={() => setCnt(true)}>Conteos físicos</button>}
         <button className="btn ghost" onClick={() => exportXlsx(list)} disabled={!list.length}>Exportar Excel</button><button className="btn ghost" onClick={() => setPdf(true)} disabled={!list.length}>PDF / Imprimir</button>
         {admin && picked.length > 0 && <button className="btn red" onClick={() => del(picked)} disabled={busyDel}>{busyDel ? 'Eliminando…' : `Eliminar seleccionados (${picked.length})`}</button>}</>}</div>
     <div className="scroll"><table><thead><tr>{admin && <th className="ck"><input type="checkbox" aria-label="Seleccionar todos" checked={allOn} disabled={!list.length} onChange={() => setSel(allOn ? new Set() : new Set(list.map((p) => p.id)))} /></th>}<th>Código</th><th>Producto</th><th className="hide-s">Categoría</th><th className="r">Existencia</th>{costs && <th className="r">Costo</th>}<th className="r">Precio detal</th><th className="r hide-s">IVA</th>{prod && <th />}</tr></thead><tbody>
@@ -103,6 +104,7 @@ export default function Inventario() {
     {adj && loc && <AdjustModal p={adj} whs={whs} start={target} qty={loc.qty} onClose={() => setAdj(null)} onDone={() => { setAdj(null); reload() }} />}
     {tr && loc && <TransferModal p={tr} whs={whs} start={target} qty={loc.qty} onClose={() => setTr(null)} onDone={() => { setTr(null); reload() }} />}
     {moves && <MovesModal onClose={() => setMoves(false)} />}
+    {cnt && raw && loc && <Conteos products={raw} whs={whs} qty={loc.qty} costs={costs} onClose={() => setCnt(false)} onApplied={reload} />}
     {pdf && <PrintModal list={list} onClose={() => setPdf(false)} />}
     {imp && <ImportModal all={forWh(target)} wh={target} whName={whs.find((w) => w.id === target)?.name} multi={multi} onClose={() => setImp(false)} onDone={() => { setImp(false); reload() }} />}
   </>

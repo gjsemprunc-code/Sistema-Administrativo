@@ -1,0 +1,23 @@
+RESULTADO:
+conteo abierto: CF-00001, a ciegas true
+segundo en la misma bodega: Ya hay un conteo abierto en Bodega principal (CF-00001): termínalo o anúlalo antes de abrir otro
+otra bodega a la vez: CF-00002
+categoría sin productos: No hay productos activos en la categoría Ropa
+fuera de categoría: Jabón no es de la categoría Víveres de este conteo
+negativo: Cantidad inválida
+anotado: Harina 18 (sistema 20), Arroz 12 (sistema 10), Azúcar 8 (sistema 8)
+empleado ve conteos: 0
+empleado cuenta: No tienes permiso para esta acción
+supervisor aplica: No tienes permiso para esta acción
+aplicado: 3 contados, 2 con diferencia, faltan 2, sobran 2, a costo -400
+existencia principal: Harina 15, Arroz 11, Azúcar 8, Jabón 5 · depósito harina 7 · total harina 22
+movimientos: Conteo físico CF-00001: contado 12, sistema 10 (2) / Conteo físico CF-00001: contado 18, sistema 20 (-2)
+conteo aplicado: El conteo CF-00001 ya está aplicado
+aplicar de nuevo: El conteo CF-00001 ya está aplicado
+anulado: anulado, depósito harina sigue 7
+conteo vacío: El conteo CF-00003 no tiene productos contados
+admin ve: CF-00001 aplicado, CF-00002 anulado, CF-00003 abierto
+Chile ve conteos ajenos: 0
+conteo ajeno: Conteo no encontrado
+Chile: faltan 2.5, a costo -1250, existencia 27.5
+registro: Abrió el conteo físico CF-00001 en Bodega principal (categoría Víveres) / Abrió el conteo físico CF-00002 en Depósito (todos los productos) / Aplicó el conteo físico CF-00001 en Bodega principal: 3 productos contados, 2 con diferencia (faltan 2, sobran 2, a costo -$4.00) / Anuló el conteo físico CF-00002 (1 producto contado, sin cambios en la existencia) / Abrió el conteo físico CF-00003 en Bodega principal (todos los productos)
