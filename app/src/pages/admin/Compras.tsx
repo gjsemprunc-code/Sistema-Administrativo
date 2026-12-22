@@ -4,6 +4,7 @@ import { useSession } from '../../lib/session'
 import { usd, fdate } from '../../lib/format'
 import { useLoad, Loading, Modal, Field, useToast } from '../../ui/kit'
 import { cfg, docWarning, idFmt, isCL } from '../../lib/country'
+import Ordenes from './Ordenes'
 import { curWord, fmtNative, payMethods, pmKey, pmName, useCatalog } from '../../lib/pos'
 
 async function load() {
@@ -22,7 +23,7 @@ async function load() {
 
 export default function Compras() {
   const toast = useToast(); const { data, error, reload } = useLoad(load, [])
-  const [nw, setNw] = useState(false); const [view, setView] = useState<any>(null); const [sup, setSup] = useState<any | 'new' | null>(null); const [f, setF] = useState<'todas' | 'porpagar' | 'vencidas'>('todas')
+  const [nw, setNw] = useState(false); const [view, setView] = useState<any>(null); const [sup, setSup] = useState<any | 'new' | null>(null); const [f, setF] = useState<'todas' | 'porpagar' | 'vencidas'>('todas'); const [tab, setTab] = useState<'compras' | 'ordenes'>('compras')
   if (!data) return <Loading error={error} />
   const sname = (id: string) => data.suppliers.find((s) => s.id === id)?.name || '—'
   const m = new Date(); const month = data.purchases.filter((p) => new Date(p.created_at).getMonth() === m.getMonth() && new Date(p.created_at).getFullYear() === m.getFullYear())
@@ -34,7 +35,8 @@ export default function Compras() {
     <div className="kpis"><div className="kpi hi"><small>Comprado este mes</small><span className="num">{usd(month.reduce((a, p) => a + Number(p.total), 0))}</span><em>a costo · {month.length} compras</em></div>
       <div className="kpi"><small>Por pagar a proveedores</small><span className="num">{usd(pend.reduce((a, p) => a + bal(p), 0))}</span><em>{pend.length} factura{pend.length === 1 ? '' : 's'} con saldo</em></div>
       <div className={'kpi' + (late.length ? ' hi' : '')}><small>Vencidas</small><span className="num" style={late.length ? { color: 'var(--red)' } : undefined}>{usd(late.reduce((a, p) => a + bal(p), 0))}</span><em>{late.length} vencida{late.length === 1 ? '' : 's'} · {soon.length} vence{soon.length === 1 ? '' : 'n'} en 7 días ({usd(soon.reduce((a, p) => a + bal(p), 0))})</em></div></div>
-    <div className="cols">
+    <div className="chips" style={{ marginBottom: 12 }}><button className={'chip' + (tab === 'compras' ? ' on' : '')} onClick={() => setTab('compras')}>Compras y proveedores</button><button className={'chip' + (tab === 'ordenes' ? ' on' : '')} onClick={() => setTab('ordenes')}>Órdenes de compra</button></div>
+    {tab === 'ordenes' ? <Ordenes data={data} onChanged={reload} /> : <div className="cols">
       <div className="panel"><div className="mh"><h3 style={{ margin: 0 }}>Compras</h3><button className="btn sm" onClick={() => data.suppliers.length ? setNw(true) : toast('Primero registra un proveedor')}>+ Registrar compra</button></div>
         <p className="note">Cada compra suma existencia y actualiza el costo del producto.</p>
         <div className="chips">{([['todas', 'Todas'], ['porpagar', `Por pagar (${pend.length})`], ['vencidas', `Vencidas (${late.length})`]] as const).map(([k, l]) => <button key={k} className={'chip' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{l}</button>)}</div>
@@ -46,7 +48,7 @@ export default function Compras() {
         <table><tbody>{data.suppliers.map((s) => { const ps = data.purchases.filter((p) => p.supplier_id === s.id), due = ps.filter((p) => p.status !== 'pagada').reduce((a, p) => a + bal(p), 0)
           return <tr key={s.id} className="click" onClick={() => setSup(s)}><td><b>{s.name}</b><br /><span className="sub">{s.rif || '—'} · {s.phone || 'sin teléfono'} · {s.credit_days ? s.credit_days + ' días de plazo' : 'al contado'}</span></td><td className="r">{usd(ps.reduce((a, p) => a + Number(p.total), 0))}{due > 0 && <><br /><span className="badge tag">debe {usd(due)}</span></>}</td></tr> })}
           {!data.suppliers.length && <tr><td className="empty">Aún no hay proveedores.</td></tr>}</tbody></table></div>
-    </div>
+    </div>}
     {nw && <NewPurchase data={data} onClose={() => setNw(false)} onDone={() => { setNw(false); reload() }} />}
     {view && <ViewPurchase p={view} supplier={sname(view.supplier_id)} onClose={() => setView(null)} onDone={() => { setView(null); reload() }} />}
     {sup && <SupplierModal s={sup === 'new' ? null : sup} onClose={() => setSup(null)} onDone={() => { setSup(null); reload() }} />}

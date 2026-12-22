@@ -1,0 +1,23 @@
+RESULTADO:
+orden vacía: Agrega productos a la orden
+orden creada: OC-00001 por 8600, estado abierta, existencia 0.000/0.000, compras 0
+modificada: total 9500, mismo número OC-00001
+1ª recepción: compra C-00001 por 2700, orden parcial, existencia 6.000/0.000, deuda pendiente vence en 15 días
+recibir de más: De Harina solo faltan 4 por recibir
+recepción vacía: Indica cuánto llegó de cada producto
+modificar con recibido: La orden OC-00001 ya tiene mercancía recibida o está cerrada: no se puede modificar
+cerrar sin motivo: Escribe el motivo (mínimo 5 caracteres)
+2ª recepción: compra C-00002 por 6500 pagada, orden recibida, existencia 10.000/5.000, compras de la orden 2
+orden recibida: La orden OC-00001 está recibida: no se puede recibir
+cerrar con faltante: cerrada, pendiente 5.000
+sin recibir: anulada (OC-00003)
+orden anulada: La orden OC-00003 está anulada: no se puede recibir
+supervisor ve órdenes: 0/0
+supervisor crea: No tienes permiso para esta acción
+supervisor recibe: No tienes permiso para esta acción
+admin ve órdenes: OC-00001 recibida, OC-00002 cerrada, OC-00003 anulada
+Chile ve órdenes ajenas: 0
+orden ajena: Orden no encontrada
+Chile: OC-00001 recibe 12 de 20, compra por 600000, parcial, existencia 12.000
+costo de la harina tras recibir a 450 y 500: 500
+registro: Creó la orden de compra OC-00001 a Distribuidora Andes por $86.00 / Modificó la orden de compra OC-00001 a Distribuidora Andes por $95.00 / Recibió mercancía de la orden OC-00001 (compra C-00001) / Recibió mercancía de la orden OC-00001 (compra C-00002) · orden completa / Creó la orden de compra OC-00002 a Distribuidora Andes por $40.00 / Recibió mercancía de la orden OC-00002 (compra C-00003) / Cerró con faltante la orden de compra OC-00002: El proveedor no tiene más harina / Creó la orden de compra OC-00003 a Distribuidora Andes por $18.00 / Anuló la orden de compra OC-00003: Pedido por error
