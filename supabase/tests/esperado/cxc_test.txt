@@ -8,11 +8,12 @@ a crédito con deuda vencida: Doña Rosa tiene deuda vencida de $50.00 desde el 
 clave mala: Usuario o contraseña de administrador o supervisor incorrectos
 con la clave del supervisor: CX-000005
 ficha: saldo 6000, vencido 5000, ventas pendientes 3
-vendedor no cambia plazo: OK
+plazo tras intento del vendedor: 15
 tras abonar $35: vencido 1500 (solo la segunda), saldo 2500
 pendiente por venta: 0,1500,1000
 vendedor no cambia la gracia: OK
 con 7 días de gracia y 5 de atraso vende a crédito: CX-000006
+supervisor cambia el plazo desde la ficha: 20
 supervisor vende a crédito sin pedir clave: CX-000007
 reporte: saldo 4500, días 15, 1-30 1500, por vencer 3000
 registro: Venta a crédito a Doña Rosa con deuda vencida de $X autorizada por t.cx.sup / Cambió los días de gracia de cuentas por cobrar de 0 a 7 / Venta a crédito a Doña Rosa con deuda vencida de $X autorizada por t.cx.sup
