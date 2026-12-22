@@ -144,7 +144,7 @@ function ProductModal({ p, all, onClose, onDone }: { p: P | null; all: P[]; onCl
     {cents(f.prices.detal) > 0 && (() => { const n = netOf(cents(f.prices.detal), f.taxable, iva), c = cents(f.cost), m = markupOf(n, c)
       return <p className="note" id="ep-gan">{m == null ? 'Escribe el costo y el % de ganancia para calcular el precio detal automáticamente.' : <>Ganancia por unidad: <b>{usd(n - c)}</b> · {pct1(m)}% sobre el costo · {Math.round((n - c) / n * 100)}% del precio de venta{isCL() ? ' (montos netos, sin IVA)' : ''}</>}</p> })()}
     <button className="btn big" onClick={save} disabled={busy}>Guardar producto</button>
-    {p && <div style={{ marginTop: 14 }}><button type="button" className="link" onClick={() => setHist(!hist)}>{hist ? 'Ocultar historial de cambios' : 'Ver historial de precios y cambios'}</button>{hist && <div style={{ marginTop: 8 }}><Activity entity="producto" entityId={p.id} limit={50} grossIva={isCL() && p.taxable ? iva : undefined} /></div>}</div>}</Modal>
+    {p && <div style={{ marginTop: 14 }}><button type="button" className="link" onClick={() => setHist(!hist)}>{hist ? 'Ocultar historial de cambios' : 'Ver historial de precios y cambios'}</button>{hist && <div style={{ marginTop: 8 }}><Activity entity="producto" entityId={p.id} limit={50} /></div>}</div>}</Modal>
 }
 
 function AdjustModal({ p, onClose, onDone }: { p: P; onClose: () => void; onDone: () => void }) {
