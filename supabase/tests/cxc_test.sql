@@ -76,6 +76,6 @@ begin
   r := r||' | reporte: saldo '||(v->>'balance')||', días '||(v->>'credit_days')||', 1-30 '||(v->>'d1_30')||', por vencer '||(v->>'por_vencer');
 
   execute 'reset role';
-  r := r||' | registro: '||(select string_agg(regexp_replace(action, '\$[0-9.,]+', '$X'), ' / ' order by created_at) from public.audit_log where company_id = c and (action like '%vencida%' or action like '%gracia%'));
+  r := r||' | registro: '||(select string_agg(regexp_replace(action, '\$[0-9.,]+', '$X'), ' / ' order by id) from public.audit_log where company_id = c and (action like '%vencida%' or action like '%gracia%'));
   raise exception 'RESULTADO:%', r;
 end $$;

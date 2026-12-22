@@ -62,6 +62,6 @@ begin
   r := r||' | Chile: abono $4.000 de $10.000, saldo '||(v->>'balance')||', '||(v->>'status');
 
   execute 'reset role';
-  r := r||' | registro: '||(select string_agg(action, ' / ' order by created_at) from public.audit_log where company_id = c and (action like 'Pagó%' or action like 'Marcó%'));
+  r := r||' | registro: '||(select string_agg(action, ' / ' order by id) from public.audit_log where company_id = c and (action like 'Pagó%' or action like 'Marcó%'));
   raise exception 'RESULTADO:%', r;
 end $$;
