@@ -28,7 +28,7 @@ begin
   r := r||' | 3 panes + huevos exentos por transferencia sin referencia: total '||(v->>'total')||' (pesos enteros: '||((v->>'total')::bigint % 100 = 0)::text||')';
   v := public.register_sale(jsonb_build_object('rate',1,'items',jsonb_build_array(jsonb_build_object('product_id',p1,'qty',1,'discount',5)),'payments',jsonb_build_array(jsonb_build_object('method','pos','amount_native',12341))));
   r := r||' | con descuento 5 % y tarjeta: total '||(v->>'total')||' (pesos enteros: '||((v->>'total')::bigint % 100 = 0)::text||')';
-  select expected into v from public.shifts where user_id = ue and status = 'abierto'; r := r||' | caja esperada: '||(public.shift_expected((select id from public.shifts where user_id = ue and status='abierto')))::text;
+  select expected into v from public.shifts where user_id = ue and status = 'abierto'; v := public.shift_expected((select id from public.shifts where user_id = ue and status='abierto')); r := r||' | caja esperada: '||(v - 'metodos')::text||', por método: '||(select string_agg(x.value, ', ' order by x.value::numeric) from jsonb_each_text(v->'metodos') x);
   execute 'reset role';
 
   perform public._apply_rate(950); r := r||' | la tasa BCV no toca a Chile: '||(select rate from public.companies where id=c);
