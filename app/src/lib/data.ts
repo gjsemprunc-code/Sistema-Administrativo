@@ -1,4 +1,4 @@
-import { sb } from './supabase'
+import { sb, rpc } from './supabase'
 
 /** Trae todas las filas de una consulta paginando de 1000 en 1000 (límite de la API). */
 export async function fetchAll<T = any>(build: () => any, max = 20000): Promise<T[]> {
@@ -20,5 +20,9 @@ export function downloadCsv(name: string, rows: (string | number | null | undefi
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 
+/** Registra una exportación o impresión de datos del comercio (no interrumpe la descarga si falla). */
+export const logExport = (what: string, rows?: number) => rpc('log_export', { p_what: what, p_rows: rows ?? null }).catch(() => {})
+/** Texto UTF-8 en base64 para el encabezado x-motivo (los encabezados HTTP solo admiten ASCII). */
+export const b64 = (s: string) => btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(''))
 export const audit = (company: string, action: string) => sb.from('audit_log').insert({ company_id: company, action })
 export const EXPENSE_CATS = ['Alquiler', 'Servicios (luz, agua, internet)', 'Nómina', 'Transporte o flete', 'Mantenimiento', 'Impuestos', 'Compras menores', 'Otros']

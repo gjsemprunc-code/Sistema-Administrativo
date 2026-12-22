@@ -4,7 +4,7 @@ import { canSee } from '../../lib/menus'
 import { useSession } from '../../lib/session'
 import { usd, num, fdate, ftime } from '../../lib/format'
 import { M, type Method } from '../../lib/pos'
-import { downloadCsv, audit } from '../../lib/data'
+import { downloadCsv, logExport } from '../../lib/data'
 import { useLoad, Loading, useToast } from '../../ui/kit'
 import { logoUrl } from '../../lib/logo'
 import { isCL, cfg, idFmt } from '../../lib/country'
@@ -89,14 +89,14 @@ export default function Reportes() {
   const cell = (v: string | number, i: number) => rep!.money.includes(i) && typeof v === 'number' ? usd(v) : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : v
   const title = LIST.find((x) => x[0] === k)![1]
   const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
-    downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await audit(co.id, 'Descargó el reporte ' + title); toast('Descargando ' + title) }
+    downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await logExport(`el reporte ${title} a Excel (CSV)`, rep.rows.length); toast('Descargando ' + title) }
   return <>
     <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider)).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
     <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
       <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>
       <div className="chips" style={{ alignSelf: 'end' }}>{[['hoy', 'Hoy'], ['mes', 'Este mes'], ['30', '30 días']].map(([r, n]) => <button key={r} className="chip" onClick={() => rng(r)}>{n}</button>)}</div></>}
-      <span style={{ marginLeft: 'auto', alignSelf: 'end', display: 'flex', gap: 8 }}><button className="btn" onClick={csv} disabled={!rep}>Descargar Excel (CSV)</button><button className="btn ghost" onClick={() => { try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button></span></div>
+      <span style={{ marginLeft: 'auto', alignSelf: 'end', display: 'flex', gap: 8 }}><button className="btn" onClick={csv} disabled={!rep}>Descargar Excel (CSV)</button><button className="btn ghost" onClick={() => { logExport(`el reporte ${title} en PDF / impresión`, rep?.rows.length); try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button></span></div>
     {!rep ? <Loading error={error} /> : <div className="panel inv-doc" style={{ background: 'var(--card)', color: 'var(--ink)' }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} style={{ maxHeight: 44 }} src={logoUrl(co.logo_path)} alt="" />}<h3 style={{ margin: 0 }}>{title} · {co.name}</h3></div><p className="note" style={{ marginBottom: 8 }}>{noRange ? 'Al ' + fdate(Date.now()) : `Del ${from.split('-').reverse().join('/')} al ${to.split('-').reverse().join('/')}`} · {isCL() ? 'montos en pesos' : <>montos en dólares, tasa actual Bs {num(co.rate)}</>}</p>
       <div className="scroll"><table><thead><tr>{rep.cols.map((c, i) => <th key={i} className={i ? 'r' : ''}>{c}</th>)}</tr></thead><tbody>

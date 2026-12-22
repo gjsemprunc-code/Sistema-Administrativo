@@ -31,7 +31,7 @@ no se devuelve dos veces: OK
 compra C-00001, costo harina 100
 pagos verificados: 1
 movimientos de inventario: 9
-registros de actividad: 16
+registros de actividad: 22
 nueva clave generada (10 car.)
 comercio suspendido no opera: OK
 whoami suspendido: nulo

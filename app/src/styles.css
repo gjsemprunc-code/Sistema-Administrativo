@@ -261,3 +261,10 @@ label.btn{display:inline-grid;place-items:center}
 .timbre img,.timbre-ph{width:120px;height:120px;flex:none;background:#fff;border-radius:6px}
 .timbre.sm{flex-direction:column;text-align:center;border:0;padding:4px 0;margin:4px 0;font-size:11px}
 .timbre.sm img,.timbre.sm .timbre-ph{width:110px;height:110px}
+/* registro de actividad */
+.activity{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto}
+.activity li{padding:10px 2px;border-bottom:1px solid var(--line,#e5e7eb)}
+.activity .act-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.activity .act-c{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}
+.activity .act-c s{color:var(--muted,#6b7280)}
+.activity .act-r{margin-top:4px;font-size:13px;font-style:italic}

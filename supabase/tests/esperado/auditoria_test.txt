@@ -1,0 +1,20 @@
+RESULTADO:
+crear producto queda registrado: 1 (esperado 1)
+acción: Cambió costo, precio detal de Arroz
+costo antes 800 después 850
+detal antes 1000 después 1100, mayor sin cambio registrado: false
+motivo: Alza del proveedor ñandú
+usuario correcto: true
+motivo inválido no impide guardar: costo 860, motivo ∅
+ajuste de stock no duplica registro de producto: true
+configuración: Cambió la configuración: descuento máximo, IVA (iva 16.00→8.00)
+venta no genera registro de configuración: true
+cambios de menú y estado del vendedor: 2 registros (esperado 2)
+cliente: Cambió límite de crédito del cliente Ramón (1000→5000)
+cambiar teléfono no se registra: true
+exportación: Exportó el inventario a Excel, filas 120
+exportación sin descripción rechazada: OK
+no se pueden escribir campos estructurados desde la aplicación: OK
+función interna no expuesta: OK
+vendedor ve registros: 0, vendedor registra impresión: OK
+admin de otro comercio ve: 0

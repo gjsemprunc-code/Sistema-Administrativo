@@ -14,7 +14,7 @@ saldos visibles (solo su comercio): 2
 registro no se borra: OK
 adminA ve productos: 1
 adminA ve costos de: 1
-adminA ve registro: 1
+adminA ve registro: 2
 adminA modificó en B: 0 filas
 existencia solo por movimientos: OK
 adminA no cambia su plan: OK
