@@ -35,12 +35,15 @@ async function loadInicio() {
     fetchAll(() => sb.from('credit_notes').select('created_at,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
     sb.from('payments').select('id,sales!inner(created_at)', { count: 'exact', head: true }).in('method', ['pm', 'zelle', 'pos']).eq('verified', false).gte('sales.created_at', wk),
     sb.from('shifts').select('status,opened_at,closed_at,expected,counted').or(`status.eq.abierto,closed_at.gte.${wk}`),
-    sb.from('products').select('stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
+    sb.from('products').select('id,stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
     sb.from('purchases').select('total').eq('status', 'pendiente'),
     sb.from('fiscal_documents').select('status,created_at').in('status', ['rechazado', 'pendiente']).limit(500),
     sb.from('sales').select('id', { count: 'exact', head: true }).gte('delay_hours', 24).gte('received_at', wk),
   ])
-  return { fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
+  // con varias sucursales, el aviso de existencia baja se da por la bodega de venta (principal) de cada sucursal
+  const whs = ((await sb.from('warehouses').select('id,branches!inner(name,is_main,active)').eq('is_main', true).eq('branches.active', true)).data || []) as any[]
+  const ws = whs.length > 1 ? await fetchAll<{ product_id: string; warehouse_id: string; qty: number }>(() => sb.from('product_stock').select('product_id,warehouse_id,qty').in('warehouse_id', whs.map((w) => w.id))) : []
+  return { whs, ws, fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
 }
 
 export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string) => void }) {
@@ -69,8 +72,13 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   if (dif) A.push(['red', `${dif} turno${dif > 1 ? 's' : ''} ${dif > 1 ? 'cerraron' : 'cerró'} con diferencia en los últimos 7 días`, 'Ver turnos', () => go('caja')])
   const old = data.shifts.filter((s) => s.status === 'abierto' && Date.now() - new Date(s.opened_at).getTime() > 12 * 36e5).length
   if (old) A.push(['red', `${old} turno${old > 1 ? 's llevan' : ' lleva'} más de 12 horas abierto${old > 1 ? 's' : ''}`, 'Ver turnos', () => go('caja')])
-  const act = data.prods.filter((p) => p.active), out = act.filter((p) => +p.stock <= 0).length, low = act.filter((p) => +p.stock > 0 && +p.stock <= +p.min_stock).length
-  if (out || low) A.push(['red', [out && `${out} agotados`, low && `${low} por agotarse`].filter(Boolean).join(' y '), 'Ver inventario', () => go('inventario')])
+  const act = data.prods.filter((p) => p.active)
+  const stockAlert = (q: (p: any) => number, where: string) => { const out = act.filter((p) => q(p) <= 0).length, low = act.filter((p) => q(p) > 0 && q(p) <= +p.min_stock).length
+    if (out || low) A.push(['red', where + [out && `${out} agotado${out > 1 ? "s" : ""}`, low && `${low} por agotarse`].filter(Boolean).join(' y '), 'Ver inventario', () => go('inventario')]) }
+  if (data.whs.length > 1) {
+    const m = new Map(data.ws.map((x) => [x.product_id + ':' + x.warehouse_id, Number(x.qty)]))
+    ;[...data.whs].sort((a, b) => Number(b.branches.is_main) - Number(a.branches.is_main)).forEach((w) => stockAlert((p) => m.get(p.id + ':' + w.id) || 0, w.branches.name + ': '))
+  } else stockAlert((p) => +p.stock, '')
   const over = data.custs.filter((k) => +k.credit_limit > 0 && (data.bal.get(k.id) || 0) > +k.credit_limit).length
   if (over) A.push(['red', `${over} clientes pasaron su límite de crédito`, 'Ver clientes', () => go('clientes')])
   if (data.pend.length) A.push(['tag', `${data.pend.length} compras pendientes de pago a proveedores`, 'Ver compras', () => go('compras')])

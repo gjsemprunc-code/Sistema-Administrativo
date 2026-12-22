@@ -9,7 +9,7 @@ import { isCL, cfg, grossOf, idFmt } from '../../lib/country'
 import ReturnModal from './Return'
 
 async function loadSale(id: string) {
-  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total,fiscal_documents(*)), fiscal_documents(*)').eq('id', id).single()
+  const { data, error } = await sb.from('sales').select('*, sale_items(*), payments(*), customers(name,doc,phone,email,address,comuna,city,giro), credit_notes(number,total,fiscal_documents(*)), fiscal_documents(*), branches(name,is_main,address,comuna,city,phone,sii_code)').eq('id', id).single()
   if (error) throw new Error(error.message)
   return data as any
 }
@@ -19,6 +19,9 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
   const { data: s, error, reload } = useLoad(() => loadSale(saleId), [saleId]); const [ret, setRet] = useState(false); const [mode, setMode] = useState<'carta' | 'ticket'>('carta'); const [wa, setWa] = useState<string | null>(null)
   if (!s) return <Modal title="Documento" onClose={onClose}><Loading error={error} /></Modal>
   const fd = (s.fiscal_documents || [])[0] as FD | undefined, cl = isCL()
+  // venta hecha en otra sucursal: su dirección (y en Chile el código de sucursal del SII) bajo la casa matriz
+  const b = s.branches && !s.branches.is_main ? s.branches : null
+  const brLine = b ? `Sucursal ${b.name}: ${[b.address, b.comuna, b.city, b.phone].filter(Boolean).join(', ') || '—'}${cl && b.sii_code ? ' · Cód. SII ' + b.sii_code : ''}` : null
   const docTitle = fd ? (fd.doc_type === 'boleta' ? 'BOLETA ELECTRÓNICA' : cl ? 'FACTURA ELECTRÓNICA' : 'FACTURA') : cl ? 'COMPROBANTE DE VENTA' : 'NOTA DE ENTREGA'
   const r = Number(s.rate), B = (c: number) => (cl ? usd(c) : 'Bs ' + num(c / 100 * r)), grand = Number(s.total) + Number(s.igtf)
   const G = (i: any, n: number) => grossOf(n, Number(i.tax_rate) > 0, Number(i.tax_rate))   // Chile: precio con IVA
@@ -39,7 +42,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
     {(s.credit_notes || []).map((n: any) => { const nf = (n.fiscal_documents || [])[0] as FD | undefined
       return nf ? <FiscalStatus key={nf.id} fd={nf} label={n.number} admin={me!.role === 'admin'} onChange={reload} /> : null })}
     {mode === 'ticket' ? <div className="inv-doc ticket">
-      <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {idFmt(co.rif)}<br />{co.address}</div><hr />
+      <div style={{ textAlign: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<b>{co.name}</b><br />{cfg().idShort} {idFmt(co.rif)}<br />{co.address}{brLine && <><br />{brLine}</>}</div><hr />
       {docTitle} {fd?.folio ? 'Folio Nº ' + fd.folio : s.number}<br />{fd && <>Venta {s.number}{fd.control_number ? ' · Control ' + fd.control_number : ''}<br /></>}{fdate(s.created_at)} {ftime(s.created_at)}<br />Cliente: {k ? `${k.name} ${idFmt(k.doc)}` : fd ? 'Consumidor final' : 'Cliente general'}{seller && <><br />Cajero: {seller}</>}<hr />
       {items.map((i) => <div key={i.id}>{Number(i.qty)} x {i.name}{Number(i.tax_rate) || !Number(co.iva) ? '' : ' (E)'}{row(B(G(i, i.price)) + (Number(i.discount_pct) ? ` (-${Number(i.discount_pct)}%)` : ''), B(G(i, i.price * i.qty)))}</div>)}<hr />
       {row(cl ? 'Neto' : 'Subtotal', B(s.subtotal))}{Number(s.discount) > 0 && row('Ahorro', B(s.discount))}{(Number(s.iva) > 0 || Number(co.iva) > 0) && row(`IVA ${Number(ivaP)}%`, B(s.iva))}{Number(s.igtf) > 0 && row('IGTF', B(s.igtf))}
@@ -49,7 +52,7 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
       {fd?.status === 'aceptado' && <><hr /><Timbre fd={fd} cl={cl} code={qrText()} small /></>}
       {co.receipt_footer && <><hr /><div style={{ textAlign: 'center' }}>{co.receipt_footer}</div></>}<div style={{ textAlign: 'center', fontSize: 10, marginTop: 4 }}>{fd ? (fd.provider.startsWith('simulador') ? 'SIMULACIÓN · sin validez tributaria' : '') : cl ? 'Documento no tributario' : 'Documento no fiscal'}</div>
     </div> : <div className="inv-doc">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2>{fd && co.legal_name && co.legal_name !== co.name && <div><b>{co.legal_name}</b></div>}<div>{cfg().idShort} {idFmt(co.rif)}{fd && co.giro ? <><br />Giro: {co.giro}</> : null}{fd && co.activity_code ? <> · Act. {co.activity_code}</> : null}<br />{[co.address, fd ? co.comuna : null, fd ? co.city : null, co.phone].filter(Boolean).join(' · ')}</div></div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} src={logoUrl(co.logo_path)} alt="" />}<div><h2>{co.name}</h2>{fd && co.legal_name && co.legal_name !== co.name && <div><b>{co.legal_name}</b></div>}<div>{cfg().idShort} {idFmt(co.rif)}{fd && co.giro ? <><br />Giro: {co.giro}</> : null}{fd && co.activity_code ? <> · Act. {co.activity_code}</> : null}<br />{[co.address, fd ? co.comuna : null, fd ? co.city : null, co.phone].filter(Boolean).join(' · ')}{brLine && <><br />{brLine}</>}</div></div></div>
         <div style={{ textAlign: 'right' }}><b>{docTitle}</b><br />{fd?.folio ? <>Folio Nº {fd.folio}<br /></> : null}{fd?.control_number ? <>Nº de control: {fd.control_number}<br /></> : !cl && !fd ? <>Nº de control: <i>asignado por la imprenta digital</i><br /></> : null}{fd ? 'Venta ' : 'Nº '}{s.number}<br />{fdate(s.created_at)} {ftime(s.created_at)}</div></div>
       {fd?.doc_type === 'factura' && k ? <div className="doc-receptor"><b>Señor(es):</b> {k.name}<br />{cfg().idShort}: {idFmt(k.doc) || '—'}{k.giro ? <> · Giro: {k.giro}</> : null}<br />{[k.address, k.comuna, k.city].filter(Boolean).join(', ') || '—'}</div> : null}
       <p style={{ margin: '12px 0' }}>Cliente: <b>{k ? k.name : fd ? 'Consumidor final' : 'Cliente general'}</b>{k?.doc && ' · ' + idFmt(k.doc)}<br />{seller && <>Atendido por: {seller} · </>}Lista: {co.price_lists.find((l) => l.key === s.price_list)?.name || 'Detal'}{!cl && <> · Tasa BCV: {num(r)}</>}</p>

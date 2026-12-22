@@ -15,15 +15,15 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 async function load(from: string, to: string) {
   const a = new Date(from + 'T00:00').toISOString(), b = new Date(new Date(to + 'T00:00').getTime() + 864e5).toISOString()
   // El servidor solo entrega los datos si la sección Reportes está habilitada para este usuario.
-  return rpc<{ sales: any[]; credits: any[]; purchases: any[]; expenses: any[]; expenses_blocked?: boolean; fiscal?: any[]; shifts: any[]; users: any[]; customers: any[]; suppliers: any[] }>('report_range', { p_from: a, p_to: b })
+  return rpc<{ sales: any[]; credits: any[]; purchases: any[]; expenses: any[]; expenses_blocked?: boolean; fiscal?: any[]; shifts: any[]; users: any[]; customers: any[]; suppliers: any[]; branches?: any[] }>('report_range', { p_from: a, p_to: b })
 }
 async function loadNow() {
-  const r = await rpc<{ products: any[]; customers: any[] }>('report_now')
-  return { products: r.products.map((x) => ({ ...x, cost: Number(x.cost) || 0 })), customers: r.customers.map((x) => ({ ...x, balance: Number(x.balance) || 0 })) }
+  const r = await rpc<{ products: any[]; customers: any[]; stock?: any[]; warehouses?: any[] }>('report_now')
+  return { stock: r.stock || [], warehouses: r.warehouses || [], products: r.products.map((x) => ({ ...x, cost: Number(x.cost) || 0 })), customers: r.customers.map((x) => ({ ...x, balance: Number(x.balance) || 0 })) }
 }
 
 const LIST: [string, string, boolean?][] = [['dia', 'Ventas por día'], ['producto', 'Por producto'], ['metodo', 'Por método de pago'], ['vendedor', 'Por vendedor'], ['libro', 'Libro de ventas'], ['utilidad', 'Utilidad neta'],
-  ['gastos', 'Gastos'], ['compras', 'Compras'], ['turnos', 'Turnos y diferencias'], ['descuentos', 'Descuentos'], ['inventario', 'Inventario valorizado', true], ['cobrar', 'Cuentas por cobrar', true], ['fiscal', 'Documentos fiscales']]
+  ['gastos', 'Gastos'], ['compras', 'Compras'], ['turnos', 'Turnos y diferencias'], ['descuentos', 'Descuentos'], ['sucursal', 'Por sucursal'], ['inventario', 'Inventario valorizado', true], ['cobrar', 'Cuentas por cobrar', true], ['fiscal', 'Documentos fiscales']]
 
 function build(k: string, d: any, now: any, rate: number): Rep {
   const uname = (id: string) => d?.users.find((u: any) => u.id === id)?.name || '—'
@@ -46,6 +46,12 @@ function build(k: string, d: any, now: any, rate: number): Rep {
       const rows: (string | number)[][] = Object.entries(g).map(([n, x]) => [n, x[0], M[kindOf[n] as Method]?.cur === 'USD' || isCL() ? usd(Math.round(x[1] * 100)) : 'Bs ' + num(x[1]), x[2]])
       const rf = N.reduce((a: number, n: any) => a + +n.total, 0); if (rf) rows.push(['Reintegros por devoluciones', N.length, '', -rf])
       return { cols: ['Método', 'Pagos', 'Monto en moneda original', 'Equivalente $'], money: [3], sum: [1, 3], rows } }
+    case 'sucursal': { const g: Record<string, number[]> = {}; const nb = (id: string) => d?.branches?.find((b: any) => b.id === id)?.name || '—'
+      S.forEach((s: any) => { const x = g[s.branch_id] ||= [0, 0, 0, 0, 0]; x[0]++; x[1] += +s.subtotal; x[2] += +s.total; x[3] += +s.subtotal - itemsCost(s.sale_items) })
+      N.forEach((n: any) => { const x = g[n.branch_id] ||= [0, 0, 0, 0, 0]; x[1] -= +n.subtotal; x[2] -= +n.total; x[3] -= +n.subtotal - itemsCost(n.credit_note_items) })
+      ;(d?.expenses || []).filter((e: any) => e.kind !== 'retiro').forEach((e: any) => { const x = g[e.branch_id] ||= [0, 0, 0, 0, 0]; x[4] += +e.usd })
+      return { cols: ['Sucursal', 'Ventas', 'Ventas netas (sin IVA)', 'Total neto', 'Ganancia bruta', 'Gastos', 'Resultado'], money: [2, 3, 4, 5, 6], sum: [1, 2, 3, 4, 5, 6],
+        rows: Object.entries(g).sort((a, b) => b[1][2] - a[1][2]).map(([id, x]) => [nb(id), x[0], x[1], x[2], x[3], -x[4], x[3] - x[4]]) } }
     case 'vendedor': { const g: Record<string, number[]> = {}; S.forEach((s: any) => { const x = g[s.user_id] ||= [0, 0]; x[0]++; x[1] += +s.total })
       return { cols: ['Vendedor', 'Ventas', 'Total', 'Ticket promedio'], money: [2, 3], sum: [1, 2], rows: Object.entries(g).sort((a, b) => b[1][1] - a[1][1]).map(([u, x]) => [uname(u), x[0], x[1], Math.round(x[1] / x[0])]) } }
     case 'libro': { const docs = [...S.map((s: any) => ({ t: s.created_at, tipo: 'Venta', x: s, it: s.sale_items, sg: 1 })), ...N.map((n: any) => ({ t: n.created_at, tipo: 'Nota de crédito', x: n, it: n.credit_note_items, sg: -1 }))].sort((a, b) => a.t.localeCompare(b.t))
@@ -85,19 +91,27 @@ export default function Reportes() {
   const noRange = LIST.find((x) => x[0] === k)![2]
   const { data, error } = useLoad(() => load(from, to), [from, to]); const { data: now } = useLoad(loadNow, [])
   const rng = (r: string) => { const d = new Date(); setTo(day(d)); if (r === 'hoy') setFrom(day(d)); else if (r === 'mes') { d.setDate(1); setFrom(day(d)) } else { d.setDate(d.getDate() - 29); setFrom(day(d)) } }
+  // sucursal elegida: el reporte considera solo sus documentos y, en inventario, la existencia de sus bodegas
+  const [br, setBr] = useState(''); const branches = (data?.branches || []).filter((b: any) => b.active || b.id === br), multi = branches.length > 1
+  const inBr = (x: any) => !br || x.branch_id === br
+  const fdata = data && br ? { ...data, sales: data.sales.filter(inBr), credits: data.credits.filter(inBr), purchases: data.purchases.filter(inBr), expenses: data.expenses.filter(inBr), shifts: data.shifts.filter(inBr), fiscal: (data.fiscal || []).filter(inBr) } : data
+  const fnow = now && br ? (() => { const whs = new Set(now.warehouses.filter((w: any) => w.branch_id === br).map((w: any) => w.id)); const q: Record<string, number> = {}
+    now.stock.forEach((x: any) => { if (whs.has(x.warehouse_id)) q[x.product_id] = (q[x.product_id] || 0) + Number(x.qty) }); return { ...now, products: now.products.map((p: any) => ({ ...p, stock: q[p.id] || 0 })) } })() : now
   const ready = noRange ? !!now : !!data
-  const rep = ready ? build(k, data, now, co.rate) : null
+  const rep = ready ? build(k, k === 'sucursal' ? data : fdata, fnow, co.rate) : null
+  const brName = br ? branches.find((b: any) => b.id === br)?.name : ''
   const tot = rep ? rep.cols.map((_, i) => i === 0 ? 'Total' : rep.sum.includes(i) ? rep.rows.reduce((a, r) => a + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0) : '') : []
   const cell = (v: string | number, i: number) => rep!.money.includes(i) && typeof v === 'number' ? usd(v) : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : v
-  const title = LIST.find((x) => x[0] === k)![1]
+  const title = LIST.find((x) => x[0] === k)![1] + (brName && k !== 'sucursal' && k !== 'cobrar' ? ' · ' + brName : '')
   const csv = async () => { if (!rep) return; const fmt = (v: any, i: number) => rep.money.includes(i) && typeof v === 'number' ? (v / 100).toFixed(2).replace('.', ',') : v
     downloadCsv(`${title} ${co.name} ${noRange ? today : from + ' a ' + to}`, [rep.cols, ...rep.rows.map((r) => r.map(fmt)), ...(rep.sum.length ? [tot.map(fmt)] : [])]); await logExport(`el reporte ${title} a Excel (CSV)`, rep.rows.length); toast('Descargando ' + title) }
   return <>
-    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider)).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
+    <div className="chips" style={{ marginBottom: 12, flexWrap: 'wrap' }}>{LIST.filter(([id]) => (id !== 'compras' || canSee(me, 'compras')) && (id !== 'gastos' || canSee(me, 'gastos')) && (id !== 'fiscal' || !!co.fiscal_provider) && (id !== 'sucursal' || multi)).map(([id, n]) => <button key={id} className={'chip' + (k === id ? ' on' : '')} onClick={() => setK(id)}>{n}</button>)}</div>
     <div className="tools">{noRange ? <span className="note">Este reporte muestra la situación actual.</span> : <>
       <div className="field"><label htmlFor="rf">Desde</label><input className="inp" id="rf" type="date" value={from} onChange={(e) => { if (e.target.value) { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value) } }} /></div>
       <div className="field"><label htmlFor="rt">Hasta</label><input className="inp" id="rt" type="date" value={to} onChange={(e) => { if (e.target.value) { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value) } }} /></div>
       <div className="chips" style={{ alignSelf: 'end' }}>{[['hoy', 'Hoy'], ['mes', 'Este mes'], ['30', '30 días']].map(([r, n]) => <button key={r} className="chip" onClick={() => rng(r)}>{n}</button>)}</div></>}
+      {multi && k !== 'sucursal' && k !== 'cobrar' && <div className="field"><label htmlFor="rb">Sucursal</label><select className="inp" id="rb" value={br} onChange={(e) => setBr(e.target.value)}><option value="">Todas</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
       <span style={{ marginLeft: 'auto', alignSelf: 'end', display: 'flex', gap: 8 }}><button className="btn" onClick={csv} disabled={!rep}>Descargar Excel (CSV)</button><button className="btn ghost" onClick={() => { logExport(`el reporte ${title} en PDF / impresión`, rep?.rows.length); try { window.print() } catch { toast('La impresión no está disponible') } }}>Imprimir</button></span></div>
     {!rep ? <Loading error={error} /> : <div className="panel inv-doc" style={{ background: 'var(--card)', color: 'var(--ink)' }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{co.logo_path && <img className="doc-logo" onError={(e) => { e.currentTarget.style.display = 'none' }} style={{ maxHeight: 44 }} src={logoUrl(co.logo_path)} alt="" />}<h3 style={{ margin: 0 }}>{title} · {co.name}</h3></div><p className="note" style={{ marginBottom: 8 }}>{noRange ? 'Al ' + fdate(Date.now()) : `Del ${from.split('-').reverse().join('/')} al ${to.split('-').reverse().join('/')}`} · {isCL() ? 'montos en pesos' : <>montos en dólares, tasa actual Bs {num(co.rate)}</>}</p>

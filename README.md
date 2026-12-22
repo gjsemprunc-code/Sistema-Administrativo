@@ -12,7 +12,7 @@ Desarrollado por Services Technology · ServTec GS.
 - `demo/` — demo funcional en un solo archivo HTML (`demo/caja-clara.html`), su código fuente (`demo/src`) y las pruebas automáticas (`demo/pruebas`).
 
 ## Estado
-Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 30 migraciones.
+Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 31 migraciones.
 
 **Base del sistema**
 - [x] 001–004: estructura, seguridad por comercio, plataforma, caja y ventas (todo el dinero se calcula en el servidor), devoluciones, abonos, compras, gastos, inventario y conciliación.
@@ -47,7 +47,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 
 ## Cómo probar la base de datos
 **Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 22 baterías en
-una base Supabase temporal con las 30 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
+una base Supabase temporal con las 31 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
 `supabase/tests/esperado/`; si una comprobación cambia, la prueba falla y muestra la línea exacta.
 
 **En tu equipo (necesita Docker y la CLI de Supabase):**

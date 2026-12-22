@@ -5,7 +5,7 @@ declare c uuid := gen_random_uuid(); c2 uuid := gen_random_uuid(); ua uuid := ge
   pay jsonb := jsonb_build_array(jsonb_build_object('method','usd','amount_native',1000));
   qty_of text := '';
 begin
-  insert into public.companies(id,name,prefix,rate,address) values (c,'Bodega Sucursales','BS',100,'Av. Principal 1'),(c2,'Otro Comercio','OC',100,null);
+  insert into public.companies(id,name,prefix,rate,address,rif,legal_name,fiscal_provider) values (c,'Bodega Sucursales','BS',100,'Av. Principal 1','J-12345678-9','Bodega Sucursales C.A.','simulador'),(c2,'Otro Comercio','OC',100,null,'J-00000000-0',null,null);
   insert into auth.users(id,email) values (ua,'su1@t.l'),(uv,'su2@t.l'),(ux,'su3@t.l');
   insert into public.profiles(id,company_id,role,name,username) values (ua,c,'admin','Admin','t.su.a'),(uv,c,'empleado','Vende','t.su.v'),(ux,c2,'admin','Otro','t.su.x');
   insert into public.products(company_id,code,name,prices,taxable,stock) values (c,'1','Aceite','{"detal":1000}',false,50) returning id into p1;
@@ -18,7 +18,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal1')::text, true); execute 'set local role authenticated';
   begin perform public.save_branch('{"name":"Centro"}'); r := r||' | SEGUNDA SUCURSAL SIN PLAN'; exception when others then r := r||' | plan de 1 sucursal: '||sqlerrm; end;
   execute 'reset role'; update public.companies set max_branches = 2 where id = c; execute 'set local role authenticated';
-  b_cen := public.save_branch('{"name":"Centro","address":"Calle 2"}');
+  b_cen := public.save_branch('{"name":"Centro","address":"Calle 2","city":"Valencia","sii_code":"81234"}');
   select id into w_cen from public.warehouses where branch_id = b_cen;
   w_dep := public.save_warehouse(jsonb_build_object('name','Depósito','branch_id',b_main));
   r := r||' | sucursal Centro con '||(select name from public.warehouses where id = w_cen)||'; bodega Depósito en la principal';
@@ -70,6 +70,24 @@ begin
   begin perform public.save_branch(jsonb_build_object('id',b_cen,'name','Centro','active',false)); r := r||' | DESACTIVÓ SUCURSAL CON USUARIOS'; exception when others then r := r||' | desactivar sucursal con usuarios: '||sqlerrm; end;
   begin perform public.save_branch(jsonb_build_object('id',b_main,'name','Sucursal principal','active',false)); r := r||' | DESACTIVÓ LA PRINCIPAL'; exception when others then r := r||' | desactivar la principal: '||sqlerrm; end;
   begin perform public.set_user_branch(uv, b_main); r := r||' | CAMBIÓ DE SUCURSAL CON TURNO ABIERTO'; exception when others then r := r||' | cambiar de sucursal con turno abierto: '||sqlerrm; end;
+  -- 5b: reportes por sucursal, gasto con sucursal, documento fiscal con la sucursal de la venta
+  perform public.register_expense('{"kind":"gasto","category":"Otros","method":"usd","amount_native":1,"description":"Prueba","from_shift":false}');
+  v := public.report_range(now() - interval '1 day', now() + interval '1 day');
+  r := r||' | reporte: ventas por sucursal '||(select string_agg(b.name||'='||x.n, ', ' order by b.name) from (select e->>'branch_id' bid, count(*) n from jsonb_array_elements(v->'sales') e group by 1) x join public.branches b on b.id::text = x.bid)
+        ||'; devoluciones en '||(select string_agg(distinct b.name, ',') from jsonb_array_elements(v->'credits') e join public.branches b on b.id::text = e->>'branch_id')
+        ||'; compras en '||(select string_agg(distinct b.name, ',') from jsonb_array_elements(v->'purchases') e join public.branches b on b.id::text = e->>'branch_id')
+        ||'; gastos en '||(select string_agg(distinct b.name, ',') from jsonb_array_elements(v->'expenses') e join public.branches b on b.id::text = e->>'branch_id')
+        ||'; turnos abiertos no salen; sucursales listadas '||jsonb_array_length(v->'branches')
+        ||'; fiscales por sucursal '||(select string_agg(b.name||'='||x.n, ', ' order by b.name) from (select e->>'branch_id' bid, count(*) n from jsonb_array_elements(v->'fiscal') e group by 1) x join public.branches b on b.id::text = x.bid);
+  v := public.report_now();
+  r := r||' | inventario por bodega en el reporte: '||(select string_agg(w.name||'='||(e->>'qty')::numeric, ', ' order by w.name) from jsonb_array_elements(v->'stock') e join public.warehouses w on w.id::text = e->>'warehouse_id' where e->>'product_id' = p1::text)
+        ||' ('||jsonb_array_length(v->'warehouses')||' bodegas)';
+  execute 'reset role';
+  perform public._fiscal_simulate(id) from public.fiscal_documents where company_id = c and sale_id is not null;
+  r := r||' | documento fiscal de la venta de Centro: emisor '||(select payload->'emisor'->>'direccion' from public.fiscal_documents where sale_id = sale_v)
+        ||', sucursal '||(select (payload->'emisor'->'sucursal')::text from public.fiscal_documents where sale_id = sale_v)
+        ||'; venta de la principal: '||(select (payload->'emisor'->'sucursal'->>'nombre')||' casa matriz '||(payload->'emisor'->'sucursal'->>'casa_matriz') from public.fiscal_documents f join public.sales s on s.id = f.sale_id where s.company_id = c and s.id <> sale_v and f.payload is not null limit 1);
+  perform set_config('request.jwt.claims', json_build_object('sub',ua,'role','authenticated','aal','aal1')::text, true); execute 'set local role authenticated';
   r := r||' | registro de actividad: '||(select string_agg(distinct entity, ', ') from public.audit_log where company_id = c and entity in ('sucursal','bodega','usuario'));
 
   execute 'reset role'; perform set_config('request.jwt.claims', json_build_object('sub',ux,'role','authenticated','aal','aal1')::text, true); execute 'set local role authenticated';

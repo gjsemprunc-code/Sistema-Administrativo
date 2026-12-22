@@ -24,5 +24,8 @@ desactivar bodega con existencia: La bodega todavía tiene existencia: trasláda
 desactivar sucursal con usuarios: Hay usuarios asignados a esta sucursal: cámbialos de sucursal antes de desactivarla
 desactivar la principal: La sucursal principal no se puede desactivar
 cambiar de sucursal con turno abierto: Vende tiene un turno abierto: ciérralo antes de cambiarlo de sucursal
+reporte: ventas por sucursal Centro=1, Sucursal principal=1; devoluciones en Centro; compras en Sucursal principal; gastos en Sucursal principal; turnos abiertos no salen; sucursales listadas 2; fiscales por sucursal Centro=2, Sucursal principal=1
+inventario por bodega en el reporte: Bodega Centro=17.000, Bodega principal=29.000, Depósito=40.000 (3 bodegas)
+documento fiscal de la venta de Centro: emisor Av. Principal 1, sucursal {"ciudad": "Valencia", "comuna": null, "nombre": "Centro", "direccion": "Calle 2", "codigo_sii": "81234", "casa_matriz": false}; venta de la principal: Sucursal principal casa matriz true
 registro de actividad: bodega, sucursal, usuario
 otro comercio ve 0 bodegas y 0 existencias ajenas
