@@ -1,0 +1,18 @@
+RESULTADO:primero: true
+repetido: true
+largo: true
+ve filas: 0
+insertar: 42501
+actualizar: 42501
+salud vendedora: Solo el administrador de la plataforma puede ver la salud del sistema
+tope: aceptados 17, descartados 8
+salud admin: Solo el administrador de la plataforma puede ver la salud del sistema
+admin ve filas: 0
+sin perfil: Sin sesión
+anónimo: 42501
+anónimo lee: 42501
+guardado: "No se pudo leer total del cliente <correo> RUT <n>" ×2, pantalla vender, versión abc1234, comercio propio true, traza "TypeError: x /     at Cobrar (index-abc.js:1:200)"
+largo: mensaje 500, traza 2000, pantalla 60, versión 40, navegador 160
+filas vendedora: 19, suma 20
+otro comercio: 1
+limpieza: 17 7 * * * true

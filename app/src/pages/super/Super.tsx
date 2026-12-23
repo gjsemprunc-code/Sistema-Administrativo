@@ -36,6 +36,34 @@ function ActList({ log, companies, profiles }: { log: any[]; companies: Co[]; pr
     <td className="sub">{profiles.find((p) => p.id === x.user_id)?.name || '—'}{x.company_id && <><br />{companies.find((c) => c.id === x.company_id)?.name}</>}</td></tr>)}</tbody></table>
 }
 
+
+// ---------------- salud del sistema ----------------
+type Health = { errors_24h: number; fiscal_late: number; fiscal_oldest: string | null; fiscal_rejected_24h: number
+  errors: { message: string; route: string | null; version: string | null; count: number; users: number; companies: number; company: string | null; stack: string | null; last_at: string }[]
+  jobs: { job: string; failed_24h: number; last_ok: string | null; last_error: string | null }[] }
+const JOBS: Record<string, string> = { 'documentos-fiscales': 'Envío de documentos fiscales', 'tasa-bcv': 'Tasa BCV', 'limpiar-errores': 'Limpieza de errores' }
+
+function Salud() {
+  const { data: h, error } = useLoad(() => rpc<Health>('platform_health'))
+  if (!h) return <Loading error={error} />
+  const jobsBad = h.jobs.filter((j) => j.failed_24h > 0)
+  const ok = !h.errors_24h && !h.fiscal_late && !h.fiscal_rejected_24h && !jobsBad.length
+  return <div className="panel" id="salud"><h3>Salud del sistema <span className={'badge ' + (ok ? 'ok' : 'red')}>{ok ? 'Todo en orden' : 'Revisar'}</span></h3>
+    <div className="kpis">
+      <div className={'kpi' + (h.errors_24h ? ' warn' : '')}><small>Errores en pantallas</small><span className="num" id="sal-err">{h.errors_24h}</span><em>últimas 24 horas</em></div>
+      <div className={'kpi' + (h.fiscal_late ? ' warn' : '')}><small>Documentos fiscales atrasados</small><span className="num" id="sal-fis">{h.fiscal_late}</span><em>{h.fiscal_oldest ? 'el más antiguo del ' + fdate(h.fiscal_oldest) + ' ' + ftime(h.fiscal_oldest) : 'pendientes hace más de 15 minutos'}</em></div>
+      <div className={'kpi' + (h.fiscal_rejected_24h ? ' warn' : '')}><small>Documentos rechazados</small><span className="num" id="sal-rech">{h.fiscal_rejected_24h}</span><em>últimas 24 horas</em></div>
+      <div className={'kpi' + (jobsBad.length ? ' warn' : '')}><small>Tareas programadas con fallas</small><span className="num" id="sal-jobs">{jobsBad.length}</span><em>de {h.jobs.length} tareas, últimas 24 horas</em></div>
+    </div>
+    {jobsBad.map((j) => <p className="sub" key={j.job}><b>{JOBS[j.job] || j.job}</b>: {j.failed_24h} fallas. Última correcta: {j.last_ok ? fdate(j.last_ok) + ' ' + ftime(j.last_ok) : 'nunca'}.{j.last_error && <> Error: {j.last_error}</>}</p>)}
+    {h.errors.length > 0 && <div className="scroll"><table id="sal-tabla"><thead><tr><th>Error</th><th>Pantalla</th><th>Dónde</th><th className="r">Veces</th><th>Último</th></tr></thead><tbody>
+      {h.errors.map((e, i) => <tr key={i}><td><details><summary>{e.message}</summary><pre className="stack">{e.stack || 'Sin traza'}</pre><span className="sub">Versión {e.version || '—'}</span></details></td>
+        <td>{e.route || '—'}</td><td className="sub">{e.company || (e.companies ? e.companies + ' comercios' : 'Plataforma')} · {e.users} {e.users === 1 ? 'usuario' : 'usuarios'}</td>
+        <td className="r">{e.count}</td><td className="sub">{fdate(e.last_at)} {ftime(e.last_at)}</td></tr>)}
+    </tbody></table></div>}
+  </div>
+}
+
 // ---------------- panel ----------------
 export function SuperPanel() {
   const { data, error } = useLoad(loadAll)
@@ -58,6 +86,7 @@ export function SuperPanel() {
       </div></div>
       <div className="panel"><h3>Actividad reciente</h3><ActList log={data.log.slice(0, 8)} companies={data.companies} profiles={data.profiles} /></div>
     </div>
+    <Salud />
   </>
 }
 

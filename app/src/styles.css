@@ -283,3 +283,9 @@ tr.link:hover td{background:var(--zone)}
 .kpi.hi b.up,.kpi.hi b.down{color:#fff}
 .fiscal-hist{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-radius:12px;font-size:13.5px;border:1px dashed var(--line);color:var(--mut);margin-top:8px}
 .fiscal-hist b{color:var(--ink)}
+/* salud del sistema y pantalla con error */
+.kpi.warn{border-color:var(--red);box-shadow:inset 3px 0 0 var(--red)}
+#salud h3 .badge{margin-left:8px;vertical-align:middle}
+#salud details summary{cursor:pointer}
+#salud pre.stack{white-space:pre-wrap;font-size:12px;max-height:180px;overflow:auto;margin:6px 0;color:var(--muted, #555)}
+.crash{max-width:560px;margin:24px auto}

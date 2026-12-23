@@ -7,6 +7,8 @@ import PendingAge from '../ui/PendingAge'
 import { useSync } from '../lib/offline'
 import { canSee, ROLE_MENUS, type Role } from '../lib/menus'
 import { loadCatalog } from '../lib/pos'
+import ErrorBoundary from '../ui/ErrorBoundary'
+import { setView } from '../lib/monitor'
 
 export type View = { id: string; label: string; roles: ('super' | 'admin' | 'empleado')[]; render: () => ReactNode }
 
@@ -23,6 +25,7 @@ export default function Shell({ views, onRate }: { views: View[]; onRate: () => 
   const go = (id: string) => { location.hash = id; setCur(id); scrollTo(0, 0) }
   const v = mine.find((x) => x.id === cur) || mine[0]
   if (!me || !v) return null
+  setView(v.id)
   const c = me.company
   return <div className="app">
     <aside className="side">
@@ -32,7 +35,7 @@ export default function Shell({ views, onRate }: { views: View[]; onRate: () => 
     </aside>
     <div>
       <div className="topbar"><h1>{v.label}</h1>{c && <NetStatus />}{c && c.country !== 'CL' && <button className="rate" onClick={onRate} title={c.rate_auto ? 'Tasa oficial BCV, se actualiza sola' : 'Tasa puesta a mano'}>Tasa: Bs {num(c.rate)}{c.rate_auto === false && <small> · manual</small>}</button>}</div>
-      <main className="main">{c && <PendingAge />}{v.render()}<footer className="pagefoot"><Brand /></footer></main>
+      <main className="main">{c && <PendingAge />}<ErrorBoundary key={v.id} where={v.id}>{v.render()}</ErrorBoundary><footer className="pagefoot"><Brand /></footer></main>
     </div>
   </div>
 }

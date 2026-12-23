@@ -16,6 +16,7 @@ import Clientes from './pages/admin/Clientes'
 import Gastos from './pages/admin/Gastos'
 import Config, { Usuarios } from './pages/admin/Config'
 import Reportes from './pages/admin/Reportes'
+import ErrorBoundary from './ui/ErrorBoundary'
 
 function Routes() {
   const { me, loading, aal } = useSession(); const [rate, setRate] = useState(false)
@@ -47,4 +48,4 @@ function Routes() {
 }
 
 function WithSession() { const toast = useToast(); return <SessionProvider onNotice={toast}><Routes /></SessionProvider> }
-export default function App() { return <ToastProvider><UpdateBanner /><WithSession /></ToastProvider> }
+export default function App() { return <ToastProvider><UpdateBanner /><ErrorBoundary where="app"><WithSession /></ErrorBoundary></ToastProvider> }

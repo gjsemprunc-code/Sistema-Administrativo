@@ -1,0 +1,7 @@
+RESULTADO:super sin dos pasos: Solo el administrador de la plataforma puede ver la salud del sistema
+errores 24h: 6
+grupos: Falla en reportes ×1 en SL Uno, 1 usuarios / Falla al cobrar ×5 en 2 comercios, 2 usuarios
+fiscal atrasados 0, rechazados 0
+tareas: documentos-fiscales fallas 0, limpiar-errores fallas 0, tasa-bcv fallas 0
+super lee la tabla: 4
+error del super sin comercio: 1

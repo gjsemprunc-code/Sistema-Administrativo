@@ -45,7 +45,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.7.0
-      - name: Base temporal con las 40 migraciones
+      - name: Base temporal con las 41 migraciones
         run: |
           supabase init --force
           supabase db start
