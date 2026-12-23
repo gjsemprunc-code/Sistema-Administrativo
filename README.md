@@ -44,7 +44,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 - [x] 022: contingencia (reintentos con espera creciente, simulación de caída), timbre o QR en el documento, envío por correo y WhatsApp, reporte de documentos fiscales.
 - [ ] Conector real: imprenta digital autorizada (Venezuela) y proveedor de boleta electrónica del SII (Chile).
 
-**Pruebas**: `supabase/tests/` tiene 36 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos, menús por rol, monitoreo de errores, proveedor fiscal y respaldo). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
+**Pruebas**: `supabase/tests/` tiene 36 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos, menús por rol, monitoreo de errores, proveedor fiscal y respaldo). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`. Respaldos y cómo recuperar el sistema: `docs/RECUPERACION.md`.
 
 ## Pruebas de extremo a extremo de la aplicación
 **Automático (en cada cambio):** el trabajo «Recorridos de pantalla» del mismo flujo levanta un Supabase temporal, carga
