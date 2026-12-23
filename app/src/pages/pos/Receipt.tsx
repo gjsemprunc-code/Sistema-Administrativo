@@ -95,7 +95,9 @@ export default function Receipt({ saleId, onClose }: { saleId: string; onClose: 
 }
 
 type FD = { id: string; doc_type: 'boleta' | 'factura' | 'nota_credito'; status: 'pendiente' | 'aceptado' | 'rechazado' | 'anulado'; provider: string; folio: number | null; control_number: string | null; error: string | null; response?: any
-  created_at: string; issued_at?: string | null; voids?: string | null; replaces?: string | null; reason?: string | null }
+  created_at: string; issued_at?: string | null; voids?: string | null; replaces?: string | null; reason?: string | null; pdf_url?: string | null; environment?: string | null }
+/** Sin validez tributaria: el simulador o el ambiente de certificación del proveedor real. */
+const testDoc = (d: FD) => d.provider.startsWith('simulador') || d.environment === 'certificacion'
 const docName = (d: FD) => (d.doc_type === 'boleta' ? 'Boleta' : d.doc_type === 'factura' ? 'Factura' : 'Nota de crédito') + (d.folio ? ' folio ' + d.folio : '') + (d.control_number ? ' (control ' + d.control_number + ')' : '')
 
 /** Cambiar a factura: anula el documento vigente con una nota de crédito fiscal y emite una factura a nombre del cliente.
@@ -148,11 +150,24 @@ function FiscalStatus({ fd, admin, onChange, label }: { fd: FD; admin: boolean; 
   const toast = useToast(); const [busy, setBusy] = useState(false)
   const run = async (fn: string) => { setBusy(true); try { const r = await rpc(fn, { p_doc: fd.id }); toast(r.status === 'aceptado' ? 'Documento aceptado' : r.status === 'rechazado' ? 'Rechazado: ' + r.error : 'Documento en proceso'); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   const name = (fd.doc_type === 'boleta' ? 'Boleta' : fd.doc_type === 'factura' ? 'Factura' : 'Nota de crédito') + (label ? ' ' + label : '')
+  // proveedor real: la respuesta llega en segundos; se consulta cada 4 s durante 3 minutos (después sigue la tarea programada)
+  const real = !fd.provider.startsWith('simulador')
+  useEffect(() => {
+    if (fd.status !== 'pendiente' || !real) return
+    let n = 0, live = true
+    const t = setInterval(async () => {
+      if (++n > 45) return clearInterval(t)
+      try { const r = await rpc<any>('fiscal_check', { p_doc: fd.id }); if (live && (r.status !== 'pendiente' || r.error !== fd.error)) { clearInterval(t); onChange() } } catch { /* sin conexión: se intenta de nuevo */ }
+    }, 4000)
+    return () => { live = false; clearInterval(t) } // eslint-disable-next-line
+  }, [fd.id, fd.status, fd.error, real])
   return <div className={'fiscal-st ' + fd.status}>
     {fd.status === 'aceptado' && <span><b>{name} emitida</b>{fd.folio ? ' · folio ' + fd.folio : ''}{fd.control_number ? ' · control ' + fd.control_number : ''}</span>}
     {fd.status === 'pendiente' && <span><b>Emitiendo {name.toLowerCase()}…</b> {fd.error ? fd.error : 'Si no hay conexión con el proveedor, se reintenta sola.'}</span>}
     {fd.status === 'rechazado' && <span><b>{name} rechazada:</b> {fd.error}</span>}
-    {fd.provider.startsWith('simulador') && <span className="fiscal-sim">SIMULACIÓN · sin validez tributaria</span>}
+    {fd.provider.startsWith('simulador') ? <span className="fiscal-sim">SIMULACIÓN · sin validez tributaria</span>
+      : fd.environment === 'certificacion' && <span className="fiscal-sim">AMBIENTE DE CERTIFICACIÓN · sin validez tributaria</span>}
+    {fd.status === 'aceptado' && fd.pdf_url?.startsWith('https://') && <a className="btn sm ghost" id="fd-pdf" href={fd.pdf_url} target="_blank" rel="noopener noreferrer">Ver documento oficial</a>}
     {fd.status === 'pendiente' && <button className="btn sm ghost" disabled={busy} onClick={() => run('fiscal_send')}>Reintentar ahora</button>}
     {fd.status === 'rechazado' && admin && <button className="btn sm" disabled={busy} onClick={() => run('fiscal_retry')}>Reintentar</button>}
   </div>
@@ -164,10 +179,10 @@ function Timbre({ fd, cl, code, small }: { fd: FD; cl: boolean; code: string; sm
   const real = fd.response?.timbre_img as string | undefined
   const [img, setImg] = useState<string>(real || '')
   useEffect(() => { if (real) return; let live = true; import('qrcode').then((q) => q.toDataURL(code, { margin: 1, width: 220 })).then((u) => live && setImg(u)).catch(() => {}); return () => { live = false } }, [code, real])
-  const sim = fd.provider.startsWith('simulador')
+  const sim = testDoc(fd)
   return <div className={'timbre' + (small ? ' sm' : '')}>
     {img ? <img src={img} alt={cl ? 'Timbre electrónico' : 'Código QR del documento'} /> : <div className="timbre-ph" />}
-    <div>{cl ? <><b>Timbre electrónico SII</b><br />{sim ? 'TIMBRE SIMULADO · sin validez tributaria' : 'Verifique documento en sii.cl'}</>
-      : <><b>Factura digital</b>{fd.control_number ? <><br />Nº de control {fd.control_number}</> : null}<br />{sim ? 'QR SIMULADO · sin validez tributaria' : 'Emitida por imprenta digital autorizada'}</>}</div>
+    <div>{cl ? <><b>Timbre electrónico SII</b><br />{sim ? (fd.provider.startsWith('simulador') ? 'TIMBRE SIMULADO' : 'CERTIFICACIÓN') + ' · sin validez tributaria' : 'Verifique documento en sii.cl'}</>
+      : <><b>Factura digital</b>{fd.control_number ? <><br />Nº de control {fd.control_number}</> : null}<br />{sim ? (fd.provider.startsWith('simulador') ? 'QR SIMULADO' : 'CERTIFICACIÓN') + ' · sin validez tributaria' : 'Emitida por imprenta digital autorizada'}</>}</div>
   </div>
 }

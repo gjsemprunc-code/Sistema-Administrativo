@@ -45,7 +45,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.7.0
-      - name: Base temporal con las 41 migraciones
+      - name: Base temporal con las 42 migraciones
         run: |
           supabase init --force
           supabase db start
@@ -84,6 +84,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -f supabase/tests/ci/semilla.sql
+          nohup python3 scripts/proveedor_prueba.py 8799 > "$RUNNER_TEMP/proveedor.log" 2>&1 &
           python3 scripts/semilla_pantallas.py "$RUNNER_TEMP/estado.json"
       - name: Aplicación compilada contra la base temporal
         working-directory: app
@@ -95,7 +96,7 @@ jobs:
           nohup npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173 > /dev/null && break; sleep 1; done
           npx playwright install --with-deps chromium
-      - name: Diez recorridos (venta, cobro, devolución, factura, sin internet, turno, compra, reportes)
+      - name: Recorridos (venta, cobro, devolución, factura, sin internet, turno, compra, reportes, proveedor fiscal)
         working-directory: app
         env:
           PGPASSWORD: postgres

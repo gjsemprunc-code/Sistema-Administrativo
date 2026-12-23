@@ -1,0 +1,20 @@
+RESULTADO:url sin https: rechazada
+sin dos pasos: Solo el administrador de la plataforma configura la cuenta fiscal
+proveedores CL: [{"code": "prueba_local", "name": "Proveedor de prueba"}], VE: []
+sin cuenta: nada
+otro país: Proveedor fiscal no disponible para este país
+ambiente: Ambiente no válido
+clave corta: La clave del proveedor debe tener entre 8 y 4000 caracteres
+sin clave: Ingresa la clave del proveedor
+datos: Datos de la cuenta no válidos
+activar sin cuenta: rechazado
+guardada: prueba_local, certificacion, cuenta AS-01, clave true ····-123, trae la clave false
+activado: prueba_local
+en Vault: true, guardada cifrada true
+a producción sin nueva clave: produccion, cuenta AS-01 ····-123
+clave nueva: ····9876, cuenta AS-02
+mismo secreto: true, valor nuevo true, secretos del comercio 1
+bitácora: Configuró la cuenta fiscal: Proveedor de prueba, ambiente de certificación, clave nueva terminada en -123 / Configuró la cuenta fiscal: Proveedor de prueba, ambiente de producción / Configuró la cuenta fiscal: Proveedor de prueba, ambiente de producción, clave nueva terminada en 9876
+clave completa en bitácora: 0
+admin: No tienes permiso para esta acción
+tabla: 42501

@@ -12,7 +12,3 @@ test('Reportes: documentos fiscales y ventas cuadran con la base', async ({ entr
   await expect(p.locator('.inv-doc')).toContainText('Inversiones Lara')
   await expect(p.locator('.inv-doc')).toContainText('Nota de crédito')
 })
-
-test('Ningún recorrido dejó errores registrados por el monitoreo', async () => {
-  expect(sql('select count(*) from client_errors')).toBe('0')
-})

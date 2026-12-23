@@ -158,6 +158,7 @@ function NewCompany({ onClose, onDone }: { onClose: () => void; onDone: (c: Cred
 function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; profiles: Prof[]; onClose: () => void; onCred: (c: Cred) => void; onChange: () => void }) {
   const toast = useToast(); const [f, setF] = useState({ name: co.name, rif: co.rif, plan: co.plan, business_type: co.business_type, show_receipt: co.show_receipt !== false, country: (co.country || 'VE') as Country, fiscal_provider: co.fiscal_provider || '', max_branches: String(co.max_branches || 1) })
   const [nu, setNu] = useState<null | { name: string; username: string; role: string }>(null); const [busy, setBusy] = useState(false)
+  const { data: provs } = useLoad(() => rpc<Prov[]>('fiscal_providers_list', { p_country: co.country || 'VE' }), [co.id, co.country])
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
   return <Modal title={co.name} onClose={onClose} wide>
     <div className="tools">{stBadge(co.status)} {planBadge(co.plan)}<span className="sub">Cliente desde {fdate(co.created_at)} · prefijo {co.prefix}</span></div>
@@ -167,7 +168,7 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <Field label={COUNTRIES[f.country].idShort} id="cv-r"><input id="cv-r" value={f.rif} onChange={(e) => setF({ ...f, rif: e.target.value })} /></Field>
       <Field label="Plan" id="cv-p"><select id="cv-p" value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })}>{Object.entries(PLANS).map(([k, p]) => <option key={k} value={k}>{p.n}</option>)}</select></Field>
       <Field label="Tipo" id="cv-t"><input id="cv-t" value={f.business_type} onChange={(e) => setF({ ...f, business_type: e.target.value })} /></Field>
-      <Field label="Documentos fiscales" id="cv-fp"><select id="cv-fp" value={f.fiscal_provider} onChange={(e) => setF({ ...f, fiscal_provider: e.target.value })}><option value="">Desactivado (solo nota o comprobante)</option><option value="simulador">Simulador de pruebas (sin validez tributaria)</option><option value="simulador_caida">Simulador con el proveedor caído (probar contingencia)</option></select></Field>
+      <Field label="Documentos fiscales" id="cv-fp"><select id="cv-fp" value={f.fiscal_provider} onChange={(e) => setF({ ...f, fiscal_provider: e.target.value })}><option value="">Desactivado (solo nota o comprobante)</option><option value="simulador">Simulador de pruebas (sin validez tributaria)</option><option value="simulador_caida">Simulador con el proveedor caído (probar contingencia)</option>{(provs || []).map((p) => <option key={p.code} value={p.code}>{p.name} (emisión real)</option>)}</select></Field>
       <Field label="Sucursales permitidas" id="cv-mb"><input id="cv-mb" type="number" min={1} max={50} step={1} value={f.max_branches} onChange={(e) => setF({ ...f, max_branches: e.target.value })} /></Field>
       <Field label="Después de cada venta" id="cv-sr"><select id="cv-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo</option></select></Field>
     </div>
@@ -175,6 +176,8 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <button className="btn" disabled={busy} onClick={() => { if (f.country !== (co.country || 'VE') && !window.confirm(`¿Cambiar el país a ${COUNTRIES[f.country].name}? Cambian la moneda, los medios de pago y el IVA (${COUNTRIES[f.country].defaultIva} %). Las ventas ya registradas no se modifican.`)) return; act(() => rpc('update_company', { p_id: co.id, p: { ...f, max_branches: Math.min(50, Math.max(1, parseInt(f.max_branches) || 1)) } }), 'Comercio actualizado') }}>Guardar cambios</button>
       <button className={'btn ' + (co.status === 'activo' ? 'red' : '')} disabled={busy} onClick={() => act(() => rpc('set_company_status', { p_id: co.id, p_status: co.status === 'activo' ? 'suspendido' : 'activo' }), co.status === 'activo' ? 'Acceso suspendido: sus usuarios no podrán entrar' : 'Acceso reactivado')}>{co.status === 'activo' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
     </div>
+    <h3 style={{ margin: '4px 0 0' }}>Cuenta del proveedor fiscal</h3>
+    <FiscalAccount co={co} provs={provs || []} />
     <h3 style={{ margin: '4px 0 0' }}>Menú habilitado</h3>
     <CompanyMenus co={co} onChange={onChange} />
     <h3 style={{ margin: '4px 0 0' }}>Logo</h3>
@@ -188,6 +191,39 @@ function CompanyView({ co, profiles, onClose, onCred, onChange }: { co: Co; prof
       <div className="tools" style={{ marginTop: 10 }}><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { const r = await rpc('create_user', { p_company: co.id, p_name: nu.name, p_username: nu.username, p_role: nu.role }); onCred({ company: co.name, list: [{ name: nu.name, role: ROLES[nu.role], username: r.username, password: r.password }] }); setNu(null); onChange() } catch (e: any) { toast(e.message) } finally { setBusy(false) } }}>Crear usuario</button><button className="btn ghost" onClick={() => setNu(null)}>Cancelar</button></div></div>
       : <button className="btn ghost" onClick={() => setNu({ name: '', username: '', role: 'empleado' })}>+ Agregar usuario</button>}
   </Modal>
+}
+
+type Prov = { code: string; name: string }
+type FAcc = { provider: string; environment: 'certificacion' | 'produccion'; settings: { cuenta?: string }; has_secret: boolean; secret_hint: string | null; updated_at: string }
+/** Cuenta del comercio en el proveedor fiscal real. La clave se guarda cifrada (Supabase Vault) y nunca vuelve a mostrarse:
+ *  solo sus últimos 4 caracteres. Activar la emisión real es un paso aparte: «Documentos fiscales» arriba. */
+function FiscalAccount({ co, provs }: { co: Co; provs: Prov[] }) {
+  const toast = useToast(); const { data, error, reload } = useLoad(async () => ({ a: await rpc<FAcc | null>('fiscal_account_get', { p_company: co.id }) }), [co.id]); const acc = data?.a
+  const [f, setF] = useState<{ provider: string; environment: string; cuenta: string; secret: string } | null>(null); const [busy, setBusy] = useState(false)
+  if (error) return <p className="note">{error}</p>
+  if (!provs.length) return <p className="note" id="fa-none">Todavía no hay proveedores fiscales disponibles para {COUNTRIES[(co.country || 'VE') as Country].name}. Se agregan con cada adaptador.</p>
+  const pname = (c: string) => provs.find((p) => p.code === c)?.name || c
+  const save = async () => {
+    if (!f) return; if (!f.provider) return toast('Elige el proveedor')
+    if (f.secret && f.secret.trim().length < 8) return toast('La clave del proveedor debe tener al menos 8 caracteres')
+    if (f.environment === 'produccion' && acc?.environment !== 'produccion' && !window.confirm('¿Pasar a producción? Los documentos que emita este comercio tendrán validez tributaria.')) return
+    setBusy(true)
+    try { await rpc('fiscal_account_set', { p_company: co.id, p_provider: f.provider, p_environment: f.environment, p_settings: { cuenta: f.cuenta.trim() }, p_secret: f.secret.trim() || null })
+      setF(null); toast('Cuenta fiscal guardada'); reload() } catch (e: any) { toast(e.message) } finally { setBusy(false) }
+  }
+  if (!f) return <div className="tools" id="fa">
+    {acc ? <span>{pname(acc.provider)} · ambiente de <b>{acc.environment === 'produccion' ? 'producción' : 'certificación'}</b>{acc.settings?.cuenta ? ' · cuenta ' + acc.settings.cuenta : ''} · clave guardada ····{acc.secret_hint}</span>
+      : data ? <span className="sub">Sin cuenta configurada</span> : <span className="sub">Cargando…</span>}
+    <button className="btn ghost sm" id="fa-edit" onClick={() => setF({ provider: acc?.provider || provs[0].code, environment: acc?.environment || 'certificacion', cuenta: acc?.settings?.cuenta || '', secret: '' })}>{acc ? 'Cambiar' : 'Configurar'}</button>
+  </div>
+  return <div className="panel" style={{ background: 'var(--zone)', border: 0 }}><div className="fgrid">
+    <Field label="Proveedor" id="fa-p"><select id="fa-p" value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })}>{provs.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></Field>
+    <Field label="Ambiente" id="fa-e"><select id="fa-e" value={f.environment} onChange={(e) => setF({ ...f, environment: e.target.value })}><option value="certificacion">Certificación (pruebas, sin validez)</option><option value="produccion">Producción (documentos válidos)</option></select></Field>
+    <Field label="Cuenta o usuario en el proveedor" id="fa-c"><input id="fa-c" maxLength={80} autoComplete="off" value={f.cuenta} onChange={(e) => setF({ ...f, cuenta: e.target.value })} /></Field>
+    <Field label={acc?.has_secret ? 'Clave nueva (déjala vacía para conservar ····' + acc.secret_hint + ')' : 'Clave o token del proveedor'} id="fa-k"><input id="fa-k" type="password" autoComplete="new-password" maxLength={4000} value={f.secret} onChange={(e) => setF({ ...f, secret: e.target.value })} /></Field>
+  </div>
+    <p className="note">La clave se guarda cifrada y no se vuelve a mostrar. Para emitir documentos reales, después elige este proveedor en «Documentos fiscales» y guarda los cambios.</p>
+    <div className="tools"><button className="btn" id="fa-save" disabled={busy} onClick={save}>Guardar cuenta fiscal</button><button className="btn ghost" onClick={() => setF(null)}>Cancelar</button></div></div>
 }
 
 type RM = Record<Role, string[]>

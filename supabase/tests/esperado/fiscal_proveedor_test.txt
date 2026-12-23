@@ -1,0 +1,30 @@
+RESULTADO:sin cuenta: Configura primero la cuenta del proveedor fiscal de este comercio (proveedor del mismo país y su clave)
+otro país: rechazado
+con cuenta: activado
+cambiar de país con proveedor chileno: rechazado
+enviada: pendiente
+en vuelo: true, ambiente certificacion, intentos 1
+petición: POST http://host.docker.internal:8799/documentos, clave true, idempotencia true, id true, cuenta AS-01, tipo boleta, total 238000, emisor Almacén Sur SpA
+sin reenvío mientras espera: true, peticiones 1
+respuesta: aceptado folio 41
+guardado: pdf https://proveedor.cl/pdf/41.pdf, timbre true, en vuelo false, error ninguno
+503: pendiente, El proveedor no responde (503). Se reintentará solo. espera ~1 min, en vuelo false
+la tarea respeta la espera: true
+sin respuesta: pendiente, El proveedor no responde. Se reintentará solo., intentos 2
+401: pendiente, El proveedor no aceptó la clave de la cuenta fiscal (revísala en el panel del administrador). Se reintentará solo.
+procesando: pendiente, El proveedor está procesando el documento. (true)
+no JSON: pendiente, Respuesta inesperada del proveedor (200). Se reintentará solo., guardado <html>error</html>
+aceptado sin folio válido: pendiente, El proveedor aceptó el documento sin folio ni número de control. Se reintentará solo.
+datos peligrosos: aceptado, folio 9, pdf descartado, timbre false, intentos en total 7
+422: rechazado, Receptor no autorizado
+validación local: rechazado, Falta el giro del comercio, enviado false
+cuentas: 42501
+proveedores: 42501
+claves: 42501
+ve pdf y estado: 1
+admin cuenta: No tienes permiso para esta acción
+admin configura: Solo el administrador de la plataforma configura la cuenta fiscal
+admin lista: No tienes permiso para esta acción
+envío interno: 42501
+otro comercio: Documento no encontrado
+clave en documentos: 0, en bitácora: 0
