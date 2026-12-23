@@ -56,6 +56,12 @@ que el monitoreo no haya registrado errores. Si algo falla, las capturas quedan 
 y la clave anónima local, corre `npx vite preview --port 4173` y luego `npm run e2e` en `app/`. La vista previa agrega la
 dirección local a la política de seguridad (CSP) solo cuando la aplicación apunta a un Supabase local.
 
+**Prueba de humo en producción:** `.github/workflows/humo.yml` corre cuando Vercel termina de publicar un commit de
+`main`, una vez al día y a mano. Solo lee: revisa las cabeceras de seguridad, que el sitio sirva la versión recién
+publicada y que la página de inicio cargue sin errores (con un usuario inexistente, el servidor debe contestar
+«incorrectos»). Si falla, la corrida queda en rojo en Actions; las corridas diarias fallidas además llegan por correo de
+GitHub a la cuenta que hizo el último cambio del horario.
+
 Los scripts antiguos `app/e2e/*.cjs` (Fase 1: `admin-inicio`, `pos`, `ventas-caja`, `inventario-compras-clientes`,
 `admin-gestion`, `sin-conexion`, `sin-conexion-rechazo`) se corren a mano y no forman parte del flujo automático.
 

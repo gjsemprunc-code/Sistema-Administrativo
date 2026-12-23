@@ -1,0 +1,48 @@
+# Prueba de humo en producción (solo lectura, sin contraseñas): corre cuando Vercel termina de publicar main,
+# una vez al día y a mano. Si falla queda en rojo en Actions (la corrida diaria fallida también llega por correo de GitHub).
+name: Humo en producción
+
+on:
+  status:
+  schedule:
+    - cron: '37 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humo
+  cancel-in-progress: false
+
+jobs:
+  humo:
+    name: Sitio publicado
+    # solo el aviso de Vercel «publicación lista» de un commit de main
+    if: github.event_name != 'status' || (github.event.context == 'Vercel' && github.event.state == 'success' && contains(github.event.branches.*.name, 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Cabeceras, versión nueva e inicio de sesión
+        env:
+          HUMO_URL: https://sistema.servtecgs.cl
+          HUMO_VERSION: ${{ github.event_name == 'status' && github.event.sha || '' }}
+        run: npx playwright test --config humo.config.ts
+      - name: Capturas si falló
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-humo
+          path: app/test-results/
+          retention-days: 7
