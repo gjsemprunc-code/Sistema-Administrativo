@@ -13,3 +13,7 @@ supabase/.temp/
 supabase/.branches/
 supabase/config.jsonc
 supabase/config.toml
+
+# resultados de las pruebas de pantalla (Playwright)
+test-results/
+playwright-report/

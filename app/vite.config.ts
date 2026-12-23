@@ -6,6 +6,11 @@ import headers from './security-headers.json'   // las mismas cabeceras que publ
 // versión publicada: el commit que compila Vercel, o 'local'
 const version = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || 'local').slice(0, 7)
 
+// vista previa contra un Supabase local (pruebas de pantalla): la misma política de seguridad, más esa dirección local
+const local = (process.env.VITE_SUPABASE_URL || '').match(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/)?.[0]
+const csp = headers['Content-Security-Policy']
+const previewHeaders = local ? { ...headers, 'Content-Security-Policy': csp.replace("connect-src 'self'", `connect-src 'self' ${local}`).replace("img-src 'self'", `img-src 'self' ${local}`) } : headers
+
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
@@ -35,5 +40,5 @@ export default defineConfig({
     }),
   ],
   server: { port: 5173 },
-  preview: { headers },
+  preview: { headers: previewHeaders },
 })

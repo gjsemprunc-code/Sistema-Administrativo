@@ -44,7 +44,20 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 **Pruebas**: `supabase/tests/` tiene 33 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos, menús por rol y monitoreo de errores). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
 
 ## Pruebas de extremo a extremo de la aplicación
-`app/e2e/`: `admin-inicio`, `pos` (28), `ventas-caja` (23), `inventario-compras-clientes` (30), `admin-gestion` (39), `sin-conexion` (17) y `sin-conexion-rechazo` (4). Corren contra Supabase con el servidor de vista previa (`npm run build && npm run preview`).
+**Automático (en cada cambio):** el trabajo «Recorridos de pantalla» del mismo flujo levanta un Supabase temporal, carga
+`scripts/semilla_pantallas.py` (un comercio de Venezuela y uno de Chile, solo en esa base) y corre con Playwright los
+recorridos de `app/e2e/*.spec.ts`: inicio de sesión y menús por rol, venta en Venezuela (factura, la ventana de cobro se
+cierra, baja el stock), venta en Chile (boleta), descuento sobre el tope con clave del supervisor, devolución con nota de
+crédito, cambiar a factura (Venezuela y Chile), venta sin internet sin duplicados, cierre de turno con diferencia, compra
+y reportes que cuadran con la base. Cada recorrido falla si la página tiene un error de JavaScript, y al final se exige
+que el monitoreo no haya registrado errores. Si algo falla, las capturas quedan como artefacto del flujo.
+
+**En tu equipo:** con el Supabase local levantado y la semilla cargada, compila con `VITE_SUPABASE_URL=http://127.0.0.1:54321`
+y la clave anónima local, corre `npx vite preview --port 4173` y luego `npm run e2e` en `app/`. La vista previa agrega la
+dirección local a la política de seguridad (CSP) solo cuando la aplicación apunta a un Supabase local.
+
+Los scripts antiguos `app/e2e/*.cjs` (Fase 1: `admin-inicio`, `pos`, `ventas-caja`, `inventario-compras-clientes`,
+`admin-gestion`, `sin-conexion`, `sin-conexion-rechazo`) se corren a mano y no forman parte del flujo automático.
 
 ## Cómo probar la base de datos
 **Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 33 baterías en

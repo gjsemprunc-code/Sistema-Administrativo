@@ -1,5 +1,5 @@
-# Pruebas automáticas en cada cambio: compila la aplicación y corre las baterías de la base de datos
-# en una base Supabase temporal (nunca toca producción ni usa claves).
+# Pruebas automáticas en cada cambio: compila la aplicación, corre las baterías de la base de datos y los recorridos
+# de pantalla en una base Supabase temporal (nunca toca producción ni usa claves de producción).
 name: Pruebas
 
 on:
@@ -59,3 +59,51 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: python3 scripts/concurrencia.py
+
+  pantallas:
+    name: Recorridos de pantalla
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - name: Supabase temporal (base, inicio de sesión y API)
+        run: |
+          supabase init --force
+          supabase start -x studio,imgproxy,mailpit,realtime,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta
+          supabase status -o json > "$RUNNER_TEMP/estado.json"
+      - name: Semillas de prueba (solo en la base temporal)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -f supabase/tests/ci/semilla.sql
+          python3 scripts/semilla_pantallas.py "$RUNNER_TEMP/estado.json"
+      - name: Aplicación compilada contra la base temporal
+        working-directory: app
+        run: |
+          npm ci
+          export VITE_SUPABASE_URL=http://127.0.0.1:54321
+          export VITE_SUPABASE_KEY=$(jq -r '.ANON_KEY // .PUBLISHABLE_KEY' "$RUNNER_TEMP/estado.json")
+          npm run build
+          nohup npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173 > /dev/null && break; sleep 1; done
+          npx playwright install --with-deps chromium
+      - name: Diez recorridos (venta, cobro, devolución, factura, sin internet, turno, compra, reportes)
+        working-directory: app
+        env:
+          PGPASSWORD: postgres
+        run: npm run e2e
+      - name: Capturas de los recorridos que fallaron
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-pantallas
+          path: app/test-results/
+          retention-days: 7
