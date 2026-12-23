@@ -1,0 +1,8 @@
+RESULTADO:
+compras con pagado: C-00001 12000/5000, C-00002 5000/0, C-00003 10000/10000
+productos de compras: Aceite 5×800, Harina 20×400, Harina 10×500, Clavos 100×100
+antigüedad todo: Clavos exist. 100, 30d 0, 90d 0, vendió nunca, entrada sí / Harina exist. 21, 30d 9, 90d 9, vendió sí, entrada sí / Aceite exist. 4, 30d 0, 90d 1, vendió sí, entrada sí
+sucursal Norte: Harina 0, Aceite 0, Clavos 40 (entró)
+supervisor: compras 0, productos de compras 0, antigüedad 3
+empleado: No tienes permiso para ver reportes
+sucursal ajena: Sucursal no encontrada

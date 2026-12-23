@@ -29,10 +29,11 @@ export function RateModal({ onClose }: { onClose: () => void }) {
 
 /** Inicio del administrador: alertas de lo que hay que atender, indicadores, 14 días y más vendidos. */
 async function loadInicio() {
-  const since = new Date(); since.setDate(since.getDate() - 30); since.setHours(0, 0, 0, 0); const wk = new Date(Date.now() - 7 * 864e5).toISOString()
-  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis, late, odue, pay, ocl] = await Promise.all([
-    fetchAll(() => sb.from('sales').select('created_at,total,sale_items(name,qty,price)').gte('created_at', since.toISOString())),
-    fetchAll(() => sb.from('credit_notes').select('created_at,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
+  // desde el día 1 del mes anterior (para comparar el mes con los mismos días del mes anterior), y al menos 30 días
+  const since = new Date(); since.setDate(since.getDate() - 30); since.setHours(0, 0, 0, 0); const pm1 = new Date(); pm1.setDate(1); pm1.setMonth(pm1.getMonth() - 1); pm1.setHours(0, 0, 0, 0); if (pm1 < since) since.setTime(pm1.getTime()); const wk = new Date(Date.now() - 7 * 864e5).toISOString()
+  const [sales, ncs, unv, shifts, prods, bal, custs, pend, fis, late, odue, pay, ocl, brs] = await Promise.all([
+    fetchAll(() => sb.from('sales').select('created_at,branch_id,total,sale_items(name,qty,price)').gte('created_at', since.toISOString())),
+    fetchAll(() => sb.from('credit_notes').select('created_at,branch_id,total,credit_note_items(name,qty,price)').gte('created_at', since.toISOString())),
     sb.from('payments').select('id,sales!inner(created_at)', { count: 'exact', head: true }).in('method', ['pm', 'zelle', 'pos']).eq('verified', false).gte('sales.created_at', wk),
     sb.from('shifts').select('status,opened_at,closed_at,expected,counted').or(`status.eq.abierto,closed_at.gte.${wk}`),
     sb.from('products').select('id,stock,min_stock,active'), rpc<any[]>('customer_balances'), sb.from('customers').select('id,credit_limit'),
@@ -42,25 +43,33 @@ async function loadInicio() {
     rpc<{ overdue: number }[]>('customer_overdues').catch(() => []),
     sb.from('purchases').select('total,paid,due_date').neq('status', 'pagada').not('due_date', 'is', null),
     sb.from('purchase_orders').select('id', { count: 'exact', head: true }).in('status', ['abierta', 'parcial']).lt('expected_date', new Date().toLocaleDateString('en-CA')),
+    sb.from('branches').select('id,name,is_main').eq('active', true).order('is_main', { ascending: false }).order('name'),
   ])
   // con varias sucursales, el aviso de existencia baja se da por la bodega de venta (principal) de cada sucursal
   const whs = ((await sb.from('warehouses').select('id,branches!inner(name,is_main,active)').eq('is_main', true).eq('branches.active', true)).data || []) as any[]
   const ws = whs.length > 1 ? await fetchAll<{ product_id: string; warehouse_id: string; qty: number }>(() => sb.from('product_stock').select('product_id,warehouse_id,qty').in('warehouse_id', whs.map((w) => w.id))) : []
-  return { ocl: ocl.count || 0, pay: (pay.data || []) as any[], odue: odue as { overdue: number }[], whs, ws, fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
+  return { brs: (brs.data || []) as { id: string; name: string }[], ocl: ocl.count || 0, pay: (pay.data || []) as any[], odue: odue as { overdue: number }[], whs, ws, fis: (fis.data || []) as any[], sales, ncs, unv: unv.count || 0, late: late.count || 0, shifts: (shifts.data || []) as any[], prods: (prods.data || []) as any[], bal: new Map(bal.map((x) => [x.customer_id, Number(x.balance)])), custs: (custs.data || []) as any[], pend: (pend.data || []) as any[] }
 }
 
 export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string) => void }) {
   const { me } = useSession(); const c = me!.company!
-  const { data, error } = useLoad(loadInicio, [c.rate_at])
+  const { data, error } = useLoad(loadInicio, [c.rate_at]); const [br, setBr] = useState('')
   if (!data) return <Loading error={error} />
+  // sucursal elegida: filtra lo vendido, el gráfico y los más vendidos
+  const inBr = (x: any) => !br || x.branch_id === br, S = data.sales.filter(inBr), NC = data.ncs.filter(inBr)
   const now = new Date(), dk = (t: string | Date) => new Date(t).toDateString()
-  const net = (f: (t: string) => boolean) => data.sales.filter((s: any) => f(s.created_at)).reduce((a: number, s: any) => a + +s.total, 0) - data.ncs.filter((n: any) => f(n.created_at)).reduce((a: number, n: any) => a + +n.total, 0)
+  const net = (f: (t: string) => boolean) => S.filter((s: any) => f(s.created_at)).reduce((a: number, s: any) => a + +s.total, 0) - NC.filter((n: any) => f(n.created_at)).reduce((a: number, n: any) => a + +n.total, 0)
   const isMonth = (t: string) => new Date(t).getMonth() === now.getMonth() && new Date(t).getFullYear() === now.getFullYear()
-  const today = net((t) => dk(t) === dk(now)), month = net(isMonth), nToday = data.sales.filter((s: any) => dk(s.created_at) === dk(now)).length
+  const today = net((t) => dk(t) === dk(now)), month = net(isMonth), nToday = S.filter((s: any) => dk(s.created_at) === dk(now)).length
+  // comparaciones: hoy contra el mismo día de la semana pasada; el mes contra los mismos días del mes anterior
+  const lw = new Date(now.getTime() - 7 * 864e5), lastWeek = net((t) => dk(t) === dk(lw))
+  const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1), prevMonth = net((t) => { const d = new Date(t); return d.getMonth() === pm.getMonth() && d.getFullYear() === pm.getFullYear() && d.getDate() <= now.getDate() })
+  const vs = (a: number, b: number, what: string) => { if (!b) return <>{what}: {a ? 'sin ventas' : '—'}</>; const p = Math.round((a - b) / Math.abs(b) * 1000) / 10
+    return <><b className={p > 0 ? 'up' : p < 0 ? 'down' : ''}>{p > 0 ? '▲ +' : p < 0 ? '▼ ' : ''}{p.toLocaleString('es')}%</b> {what} ({usd(b)})</> }
   const recv = [...data.bal.values()].reduce((a, b) => a + Math.max(0, b), 0), payable = data.pend.reduce((a, p) => a + +p.total - +(p.paid || 0), 0)
-  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); return { d, v: net((t) => dk(t) === dk(d)) } }); const mx = Math.max(1, ...days.map((x) => x.v))
-  const top: Record<string, number> = {}; data.sales.filter((s: any) => isMonth(s.created_at)).forEach((s: any) => s.sale_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) + Math.round(+i.qty * +i.price)))
-  data.ncs.filter((n: any) => isMonth(n.created_at)).forEach((n: any) => n.credit_note_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) - Math.round(+i.qty * +i.price)))
+  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); const w = new Date(d); w.setDate(w.getDate() - 7); return { d, v: net((t) => dk(t) === dk(d)), r: net((t) => dk(t) === dk(w)) } }); const mx = Math.max(1, ...days.map((x) => Math.max(x.v, x.r)))
+  const top: Record<string, number> = {}; S.filter((s: any) => isMonth(s.created_at)).forEach((s: any) => s.sale_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) + Math.round(+i.qty * +i.price)))
+  NC.filter((n: any) => isMonth(n.created_at)).forEach((n: any) => n.credit_note_items.forEach((i: any) => top[i.name] = (top[i.name] || 0) - Math.round(+i.qty * +i.price)))
   const tl = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5), tm = Math.max(1, tl[0]?.[1] || 1)
   const A: [string, string, string, () => void][] = []
   if (c.country !== 'CL' && c.rate_auto === false && (!c.rate_at || dk(c.rate_at) !== dk(now))) A.push(['tag', c.rate ? 'La tasa está puesta a mano y no se ha actualizado hoy' : 'Configura la tasa BCV para empezar a vender', 'Actualizar tasa', onRate])
@@ -94,11 +103,12 @@ export function AdminInicio({ onRate, go }: { onRate: () => void; go: (v: string
   return <>
     {A.length ? <div className="panel" style={{ marginBottom: 16 }}><h3>Para atender hoy</h3><div className="blist">{A.map((a, i) => <div key={i} className="mh" style={{ gap: 10, flexWrap: 'wrap' }}><span><span className={'badge ' + a[0]}>!</span> {a[1]}</span><button className="btn sm ghost" onClick={a[3]}>{a[2]}</button></div>)}</div></div>
       : <div className="pstat okk" style={{ marginBottom: 16 }}>Todo en orden: no hay pendientes que atender hoy.</div>}
-    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} venta{nToday === 1 ? '' : 's'}{c.country !== 'CL' && <> · Bs {num(today / 100 * c.rate)}</>}</em></div>
-      <div className="kpi"><small>Vendido este mes</small><span className="num">{usd(month)}</span><em>neto de devoluciones</em></div>
-      <div className="kpi"><small>Cuentas por cobrar</small><span className="num">{usd(recv)}</span><em>ventas a crédito</em></div>
-      {canSee(me, 'compras') && <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes</em></div>}</div>
-    <div className="cols"><div className="panel"><h3>Ventas de los últimos 14 días</h3><div className="bars">{days.map((x, i) => <div key={i} className={i === 13 ? 'today' : ''} style={{ height: Math.max(0, x.v) / mx * 100 + '%' }} title={`${fdate(x.d)}: ${usd(x.v)}`}><span>{i % 2 === 1 || i === 13 ? x.d.getDate() : ''}</span></div>)}</div><p className="note" style={{ marginTop: 28 }}>Hoy en amarillo. Pasa el cursor por una barra para ver el monto.</p></div>
+    {data.brs.length > 1 && <div className="tools" style={{ marginBottom: 12 }}><div className="field"><label htmlFor="ib">Sucursal</label><select className="inp" id="ib" value={br} onChange={(e) => setBr(e.target.value)}><option value="">Todas</option>{data.brs.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div></div>}
+    <div className="kpis"><div className="kpi hi"><small>Vendido hoy (neto)</small><span className="num">{usd(today)}</span><em>{nToday} venta{nToday === 1 ? '' : 's'}{c.country !== 'CL' && <> · Bs {num(today / 100 * c.rate)}</>}</em><em className="vs" id="vs-hoy">{vs(today, lastWeek, 'vs. el ' + lw.toLocaleDateString('es', { weekday: 'long' }) + ' pasado')}</em></div>
+      <div className="kpi"><small>Vendido este mes</small><span className="num">{usd(month)}</span><em>neto de devoluciones</em><em className="vs" id="vs-mes">{vs(month, prevMonth, 'vs. los mismos días del mes anterior')}</em></div>
+      <div className="kpi"><small>Cuentas por cobrar</small><span className="num">{usd(recv)}</span><em>ventas a crédito{br ? ' · todas las sucursales' : ''}</em></div>
+      {canSee(me, 'compras') && <div className="kpi"><small>Cuentas por pagar</small><span className="num">{usd(payable)}</span><em>compras pendientes{br ? ' · todas las sucursales' : ''}</em></div>}</div>
+    <div className="cols"><div className="panel"><h3>Ventas de los últimos 14 días</h3><div className="bars">{days.map((x, i) => <div key={i} className={i === 13 ? 'today' : ''} style={{ height: Math.max(0, x.v) / mx * 100 + '%' }} title={`${fdate(x.d)}: ${usd(x.v)} · semana anterior ${usd(x.r)}`}>{x.r > 0 && <i className="ref" style={{ bottom: Math.max(0, x.r) / mx * 160 + 'px' }} />}<span>{i % 2 === 1 || i === 13 ? x.d.getDate() : ''}</span></div>)}</div><p className="note" style={{ marginTop: 28 }}>Hoy en amarillo. La raya marca lo vendido el mismo día de la semana anterior. Pasa el cursor por una barra para ver los montos.</p></div>
       <div className="panel"><h3>Más vendidos del mes</h3><div className="blist">{tl.map(([n, v]) => <div className="brow" key={n}><span>{n}</span><b className="r">{usd(v)}</b><i><b style={{ width: Math.max(0, v) / tm * 100 + '%' }} /></i></div>)}{!tl.length && <p className="empty">Sin ventas este mes.</p>}</div></div></div>
   </>
 }

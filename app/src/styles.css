@@ -273,3 +273,11 @@ label.btn{display:inline-grid;place-items:center}
 .agebar.red{background:#fee2e2;border-color:#dc2626;color:#7f1d1d}
 @media print{.agebar{display:none}}
 .check{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+/* comparación con el período anterior y filas que abren un detalle */
+.kpi b.up{color:var(--ok)}
+.kpi b.down{color:var(--red)}
+tr.link{cursor:pointer}
+tr.link:hover td{background:var(--zone)}
+.bars div i.ref{position:absolute;left:-2px;right:-2px;height:2px;background:var(--ink);opacity:.5;border-radius:1px}
+.kpi em.vs{display:block;margin-top:2px}
+.kpi.hi b.up,.kpi.hi b.down{color:#fff}
