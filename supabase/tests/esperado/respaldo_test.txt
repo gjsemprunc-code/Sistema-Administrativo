@@ -1,0 +1,18 @@
+RESULTADO:comercio: Respaldo Uno, Respaldo Uno C.A.
+productos: 1 (Harina, existencia 17.000)
+existencias: 1 (Bodega principal 17.000)
+clientes: 1 (Cliente Uno)
+ventas: 2, total 3480, clientes Cliente Uno,sin cliente, vendedor Admin Uno
+detalle: 2 líneas, 3.000 unidades
+pagos: 2 (Efectivo $)
+hojas: clientes,comercio,compras,desde,detalle_compras,detalle_devoluciones,detalle_ventas,devoluciones,documentos_fiscales,existencias,gastos,generado,hasta,pagos,productos,proveedores,ventas
+otro período: ventas 0, productos 1
+al revés: Período no válido
+más de un año: El período del respaldo puede ser de hasta un año
+sin fecha: Período no válido
+registro de actividad: Descargó el respaldo del comercio (dd/mm/aaaa al dd/mm/aaaa) ventas 2 / Descargó el respaldo del comercio (dd/mm/aaaa al dd/mm/aaaa) ventas 0
+otro comercio: Respaldo Dos, productos Producto ajeno, clientes Cliente ajeno, ventas 0
+supervisor: Solo el administrador del comercio puede descargar el respaldo
+vendedora: Solo el administrador del comercio puede descargar el respaldo
+sin perfil: Solo el administrador del comercio puede descargar el respaldo
+anónimo: 42501

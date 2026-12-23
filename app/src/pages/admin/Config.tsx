@@ -8,6 +8,7 @@ import UserMenus from '../../ui/UserMenus'
 import Activity from '../../ui/Activity'
 import PayMethods from '../../ui/PayMethods'
 import Branches from '../../ui/Branches'
+import Respaldo from './Respaldo'
 import { cfg, isCL, docWarning, fiscalMissing, idFmt } from '../../lib/country'
 
 export default function Config() {
@@ -56,6 +57,7 @@ export default function Config() {
     <div className="panel"><h3>Topes de descuento por rol</h3><Caps /></div>
     <div className="panel"><h3>Cuentas por cobrar</h3><Grace /></div>
     <div className="panel"><h3>Sucursales y bodegas</h3><Branches /></div>
+    {me!.role === 'admin' && <div className="panel"><h3>Respaldo de tus datos</h3><Respaldo /></div>}
     <div className="panel" style={{ gridColumn: '1/-1' }}><h3>Registro de actividad</h3><p className="note">Cambios de precios, costos, configuración, usuarios y clientes, y las exportaciones de datos: quién, cuándo, el valor anterior y el nuevo.</p><Activity filters limit={150} /></div>
     {list && <NewList onClose={() => setList(false)} onDone={async () => { setList(false); await refresh() }} />}
     {bulk && <BulkPrices onClose={() => setBulk(false)} />}

@@ -12,7 +12,7 @@ Desarrollado por Services Technology · ServTec GS.
 - `demo/` — demo funcional en un solo archivo HTML (`demo/caja-clara.html`), su código fuente (`demo/src`) y las pruebas automáticas (`demo/pruebas`).
 
 ## Estado
-Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 42 migraciones.
+Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabase con 43 migraciones.
 
 **Base del sistema**
 - [x] 001–004: estructura, seguridad por comercio, plataforma, caja y ventas (todo el dinero se calcula en el servidor), devoluciones, abonos, compras, gastos, inventario y conciliación.
@@ -32,6 +32,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 - [x] 041: monitoreo de errores sin servicios externos: los errores de pantalla quedan registrados (sin correos ni números), una pantalla con error muestra «Algo falló — Volver a cargar» y el super admin ve la «Salud del sistema» (errores, documentos fiscales atrasados o rechazados, tareas programadas con fallas).
 - [x] 042: base para proveedores fiscales reales: cuenta fiscal por comercio (proveedor, ambiente de certificación o producción) que configura solo el super admin, clave cifrada en Supabase Vault (solo se muestran sus 4 últimos caracteres), envío en dos tiempos con pg_net y clave de idempotencia (un reintento nunca emite dos veces), PDF oficial en el comprobante y proveedor falso para pruebas. Faltan los adaptadores de cada país (requieren elegir proveedor).
 - [x] Ventas sin conexión en IndexedDB: una venta por registro (dos pestañas no se pisan), el navegador no las borra (almacenamiento persistente), si el equipo no puede guardar la venta lo avisa y no la da por registrada, y las colas antiguas de localStorage se migran solas. La copia del catálogo de Vender también pasa a IndexedDB.
+- [x] 043: respaldo descargable del comercio (Configuración → «Respaldo de tus datos», solo administradores): un Excel con productos, existencias, clientes, proveedores y las ventas, pagos, devoluciones, compras, gastos y documentos fiscales del período (hasta un año y 20 000 ventas). Cada descarga queda en el registro de actividad.
 
 **Venezuela y Chile**
 - [x] 014: tasa BCV automática cada 30 minutos (solo Venezuela).
@@ -43,7 +44,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 - [x] 022: contingencia (reintentos con espera creciente, simulación de caída), timbre o QR en el documento, envío por correo y WhatsApp, reporte de documentos fiscales.
 - [ ] Conector real: imprenta digital autorizada (Venezuela) y proveedor de boleta electrónica del SII (Chile).
 
-**Pruebas**: `supabase/tests/` tiene 35 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos, menús por rol, monitoreo de errores y proveedor fiscal). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
+**Pruebas**: `supabase/tests/` tiene 36 baterías (seguridad, cálculos, permisos, menús, bloqueo, dos pasos, Chile, documentos fiscales, contingencia, ventas por vendedor, IGTF, eliminación de productos, menús por rol, monitoreo de errores, proveedor fiscal y respaldo). Informes de revisión: `docs/INFORME-REVISION-2026-11.md` y `docs/INFORME-REVISION-2026-12.md`.
 
 ## Pruebas de extremo a extremo de la aplicación
 **Automático (en cada cambio):** el trabajo «Recorridos de pantalla» del mismo flujo levanta un Supabase temporal, carga
@@ -51,7 +52,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 recorridos de `app/e2e/*.spec.ts`: inicio de sesión y menús por rol, venta en Venezuela (factura, la ventana de cobro se
 cierra, baja el stock), venta en Chile (boleta), descuento sobre el tope con clave del supervisor, devolución con nota de
 crédito, cambiar a factura (Venezuela y Chile), venta sin internet sin duplicados (también al recargar la página, con dos pestañas, con el almacenamiento lleno y con una cola de 200 ventas), cierre de turno con diferencia, compra,
-reportes que cuadran con la base y emisión con un proveedor fiscal falso (`scripts/proveedor_prueba.py`, caído y de vuelta). Cada recorrido falla si la página tiene un error de JavaScript, y al final se exige
+reportes que cuadran con la base, respaldo descargable que cuadra con la base y emisión con un proveedor fiscal falso (`scripts/proveedor_prueba.py`, caído y de vuelta). Cada recorrido falla si la página tiene un error de JavaScript, y al final se exige
 que el monitoreo no haya registrado errores. Si algo falla, las capturas quedan como artefacto del flujo.
 
 **En tu equipo:** con el Supabase local levantado y la semilla cargada, compila con `VITE_SUPABASE_URL=http://127.0.0.1:54321`
@@ -69,8 +70,8 @@ Los scripts antiguos `app/e2e/*.cjs` (Fase 1: `admin-inicio`, `pos`, `ventas-caj
 de sin conexión leen la cola antigua de localStorage: desde la versión con IndexedDB los reemplazan `07` y `07b`.
 
 ## Cómo probar la base de datos
-**Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 35 baterías en
-una base Supabase temporal con las 42 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
+**Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 36 baterías en
+una base Supabase temporal con las 43 migraciones. Nunca toca producción ni usa claves. Cada resultado se compara con
 `supabase/tests/esperado/`; si una comprobación cambia, la prueba falla y muestra la línea exacta.
 Después corre `scripts/concurrencia.py`: dos sesiones reales venden la última unidad a la vez y solo una debe pasar (caso QA-005).
 

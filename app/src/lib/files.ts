@@ -16,6 +16,20 @@ export async function downloadXlsx(name: string, header: string[], rows: Cell[][
   save(blob, fileName(name) + '.xlsx')
 }
 
+export type Sheet = { name: string; header: string[]; rows: Cell[][]; formats?: (string | undefined)[] }
+/** Descarga un libro de Excel con varias hojas (respaldo). */
+export async function downloadXlsxBook(name: string, sheets: Sheet[]) {
+  const { default: write } = await import('write-excel-file/universal')
+  const cell = (v: Cell, f?: string) => (v === null || v === undefined || v === '' ? (f ? { type: Number, value: null, format: f } : null) : typeof v === 'number' && f ? { value: v, format: f } : { value: v })
+  const book = sheets.map((sh) => ({
+    sheet: sh.name.slice(0, 31), stickyRowsCount: 1,
+    columns: sh.header.map((h, i) => ({ width: Math.min(40, Math.max(10, h.length + 2, ...sh.rows.slice(0, 200).map((r) => String(r[i] ?? '').length + 1))) })),
+    data: [sh.header.map((v) => ({ value: v, fontWeight: 'bold', wrap: true })), ...sh.rows.map((r) => r.map((v, i) => cell(v, sh.formats?.[i])))],
+  }))
+  const blob = await write(book as any).toBlob()
+  save(blob, fileName(name) + '.xlsx')
+}
+
 /** Lee la primera hoja de un .xlsx, o un .csv/.txt separado por punto y coma, tabulación o coma. */
 export async function readTable(file: File): Promise<string[][]> {
   if (file.size > 5 * 1024 * 1024) throw new Error('El archivo es muy pesado (máximo 5 MB)')
