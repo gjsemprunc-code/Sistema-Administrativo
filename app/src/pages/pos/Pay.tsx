@@ -13,7 +13,7 @@ export default function PayModal({ total, customer, balance, overdue = 0, offlin
 }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
   useCatalog(); const list = payMethods()
-  const [pays, setPays] = useState<Pay[]>([]); const [mid, setMid] = useState(() => pmKey(list[0])); const sel = list.find((x) => pmKey(x) === mid) || list[0]; const m: Method = sel.kind; const [vcur, setVcur] = useState<'USD' | 'VES'>('USD'); const [busy, setBusy] = useState(false)
+  const [pays, setPays] = useState<Pay[]>([]); const [mid, setMid] = useState(() => pmKey(list[0])); const sel = list.find((x) => pmKey(x) === mid) || list[0]; const m: Method = sel.kind; const [vcur, setVcur] = useState<'USD' | 'VES'>('USD'); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const paid = pays.reduce((a, p) => a + p.base, 0), rem = total - paid, igtf = pays.reduce((a, p) => a + p.igtf, 0)
   const [amt, setAmt] = useState(() => suggest(total, list[0].kind, co.rate, igtfPct(co))); const [ref, setRef] = useState('')
   const pickM = (x: PM) => { setMid(pmKey(x)); setAmt(suggest(rem, x.kind, co.rate, igtfPct(co))); setRef('') }
@@ -43,13 +43,13 @@ export default function PayModal({ total, customer, balance, overdue = 0, offlin
     const r2 = total - next.reduce((a, x) => a + x.base, 0); setAmt(suggest(r2, m, co.rate, igtfPct(co))); setRef('')
   }
   const confirm = async () => {
-    setBusy(true)
+    setBusy(true); setErr('')
     if (discAuth && offline) { toast('Un descuento sobre tu tope necesita conexión a internet para autorizarlo'); setBusy(false); return }
     if (discAuth && (!au.trim() || !ap)) { toast(`El descuento supera tu tope (${discAuth}). Un supervisor o administrador debe autorizar con su usuario y clave.`); (document.getElementById('ov-u') as HTMLInputElement | null)?.focus(); setBusy(false); return }
     if (docType === 'factura' && isCL() && facturaFalta(customer, rutOk)) { toast(facturaFalta(customer, rutOk)); setBusy(false); return }
     if (docType === 'boleta' && isCL() && total >= BOLETA_RUT_CENTS && !(customer?.doc && rutOk(customer.doc))) { toast('Boleta sobre 135 UF: selecciona el cliente con su RUT'); setBusy(false); return }
     try { await onPaid(pays.map((p) => ({ method: p.method, method_id: p.method_id, label: p.label, amount_native: p.amount_native, reference: p.reference })), vcur, docType, (over || discAuth) && au.trim() ? { auth_username: au.trim().toLowerCase(), auth_password: ap } : undefined) }
-    catch (e: any) { toast(e.message); setBusy(false) }
+    catch (e: any) { toast(e.message); setErr(e.message); setBusy(false) }
   }
   return <Modal title="Cobrar" onClose={busy ? () => {} : onClose}>
     {isCL() ? <div className="kpi hi"><small>Total a pagar</small><span className="num">{usd(total)}</span><em>{Number(co.iva) > 0 ? 'IVA incluido' : 'Total'}</em></div>
@@ -81,6 +81,7 @@ export default function PayModal({ total, customer, balance, overdue = 0, offlin
       {!pays.length && <tr><td className="empty">Puedes combinar varios métodos de pago.</td></tr>}</tbody></table>
     <div className={'pstat ' + (rem > 0 ? 'due' : 'okk')}>{rem > 0 ? (isCL() ? <>Falta <b>{usd(rem)}</b></> : <>Falta <b>{bs(rem, co.rate)}</b> · {usd(rem)}</>) : rem < 0 ? (isCL() ? <>Vuelto <b>{usd(-rem)}</b></> : <>Vuelto <b>{vcur === 'USD' ? usd(-rem) : bs(-rem, co.rate)}</b>
       <button className={'chip' + (vcur === 'USD' ? ' on' : '')} onClick={() => setVcur('USD')}>En $</button><button className={'chip' + (vcur === 'VES' ? ' on' : '')} onClick={() => setVcur('VES')}>En Bs</button></>) : 'Pago completo'}</div>
+    {err && <p className="note" role="alert" id="pay-err" style={{ color: 'var(--red)' }}>{err}</p>}
     <button className="btn big" disabled={rem > 0 || busy} onClick={confirm}>{busy ? 'Registrando…' : 'Registrar venta'}</button>
   </Modal>
 }

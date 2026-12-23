@@ -41,7 +41,11 @@ type Loc = { branch_id: string; branch: string; warehouse_id: string; warehouse:
 export default function Vender() {
   const { me, refresh } = useSession(); const co = me!.company!; const toast = useToast(); const admin = can(me, 'supervisa')
   const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null); const [err, setErr] = useState('')
-  const reload = () => (!navigator.onLine && loadCache(me!.id, 'pos') ? Promise.reject(new Error('Failed to fetch')) : load(me!.id)).then((d) => { saveCache(me!.id, 'pos', d); setData(d) }).catch((e) => { const c = isNetErr(e) && loadCache<Awaited<ReturnType<typeof load>>>(me!.id, 'pos'); if (c) setData(c.data); else setErr(e.message) })
+  const reload = async () => {
+    try { if (!navigator.onLine && await loadCache(me!.id, 'pos')) throw new Error('Failed to fetch')
+      const d = await load(me!.id); setData(d); saveCache(me!.id, 'pos', d) }
+    catch (e: any) { const c = isNetErr(e) ? await loadCache<Awaited<ReturnType<typeof load>>>(me!.id, 'pos') : null; if (c) setData(c.data); else setErr(e.message) }
+  }
   const sync = useSync(); const offline = !sync.online; const [pend, setPend] = useState<Pending | null>(null)
   const needNet = (what: string) => { toast(what + ' requiere conexión a internet'); return true }
   useEffect(() => { reload() }, []) // eslint-disable-line
@@ -158,7 +162,7 @@ export default function Vender() {
         const p: Pending = { client_ref: payload.client_ref, payload, created_at: payload.created_at, preview: { customer: customer?.name || null, rate: co.rate, changeCur,
           items: lines.map((l) => { const pr = prods.get(l.product_id)!; return { name: pr.name, qty: l.qty, price: lineNet(pr, list, l.discount, sde), taxable: pr.taxable } }),
           sub: c.sub, iva: c.iva, total: c.total, desc: c.desc, igtf: pays.reduce((a, x) => a + x.igtf, 0), change: pays.reduce((a, x) => a + x.base, 0) - c.total, pays: payments } }
-        enqueue(p)
+        await enqueue(p)          // si el equipo no puede guardarla, lanza el error y el carrito queda intacto
         const next = data && { ...data, products: data.products.map((pr) => { const l = lines.find((x) => x.product_id === pr.id); return l ? { ...pr, stock: Number(pr.stock) - l.qty } : pr }) }
         if (next) { setData(next); saveCache(me!.id, 'pos', next) }
         setPaying(false); clear()

@@ -31,6 +31,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 - [x] 023: revisión de seguridad: cada vendedor lee solo sus ventas (y las de clientes con Clientes), políticas más rápidas e índices.
 - [x] 041: monitoreo de errores sin servicios externos: los errores de pantalla quedan registrados (sin correos ni números), una pantalla con error muestra «Algo falló — Volver a cargar» y el super admin ve la «Salud del sistema» (errores, documentos fiscales atrasados o rechazados, tareas programadas con fallas).
 - [x] 042: base para proveedores fiscales reales: cuenta fiscal por comercio (proveedor, ambiente de certificación o producción) que configura solo el super admin, clave cifrada en Supabase Vault (solo se muestran sus 4 últimos caracteres), envío en dos tiempos con pg_net y clave de idempotencia (un reintento nunca emite dos veces), PDF oficial en el comprobante y proveedor falso para pruebas. Faltan los adaptadores de cada país (requieren elegir proveedor).
+- [x] Ventas sin conexión en IndexedDB: una venta por registro (dos pestañas no se pisan), el navegador no las borra (almacenamiento persistente), si el equipo no puede guardar la venta lo avisa y no la da por registrada, y las colas antiguas de localStorage se migran solas. La copia del catálogo de Vender también pasa a IndexedDB.
 
 **Venezuela y Chile**
 - [x] 014: tasa BCV automática cada 30 minutos (solo Venezuela).
@@ -49,7 +50,7 @@ Publicado en **https://sistema.servtecgs.cl** (Vercel). Base de datos en Supabas
 `scripts/semilla_pantallas.py` (un comercio de Venezuela y uno de Chile, solo en esa base) y corre con Playwright los
 recorridos de `app/e2e/*.spec.ts`: inicio de sesión y menús por rol, venta en Venezuela (factura, la ventana de cobro se
 cierra, baja el stock), venta en Chile (boleta), descuento sobre el tope con clave del supervisor, devolución con nota de
-crédito, cambiar a factura (Venezuela y Chile), venta sin internet sin duplicados, cierre de turno con diferencia, compra,
+crédito, cambiar a factura (Venezuela y Chile), venta sin internet sin duplicados (también al recargar la página, con dos pestañas, con el almacenamiento lleno y con una cola de 200 ventas), cierre de turno con diferencia, compra,
 reportes que cuadran con la base y emisión con un proveedor fiscal falso (`scripts/proveedor_prueba.py`, caído y de vuelta). Cada recorrido falla si la página tiene un error de JavaScript, y al final se exige
 que el monitoreo no haya registrado errores. Si algo falla, las capturas quedan como artefacto del flujo.
 
@@ -64,7 +65,8 @@ publicada y que la página de inicio cargue sin errores (con un usuario inexiste
 GitHub a la cuenta que hizo el último cambio del horario.
 
 Los scripts antiguos `app/e2e/*.cjs` (Fase 1: `admin-inicio`, `pos`, `ventas-caja`, `inventario-compras-clientes`,
-`admin-gestion`, `sin-conexion`, `sin-conexion-rechazo`) se corren a mano y no forman parte del flujo automático.
+`admin-gestion`, `sin-conexion`, `sin-conexion-rechazo`) se corren a mano y no forman parte del flujo automático. Los dos
+de sin conexión leen la cola antigua de localStorage: desde la versión con IndexedDB los reemplazan `07` y `07b`.
 
 ## Cómo probar la base de datos
 **Automático (en cada cambio):** el flujo `.github/workflows/pruebas.yml` compila la aplicación y corre las 35 baterías en
