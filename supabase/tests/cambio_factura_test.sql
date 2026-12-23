@@ -38,7 +38,7 @@ begin
   r := r||' | la venta no cambia: total '||x.total||', IGTF '||x.igtf||', existencia '||x.st::float8||', pagos '||x.np||', movimientos '||x.nm||'; ahora '||x.doc_type||' a '||x.cli;
   r := r||' | documentos: '||(select string_agg(f.doc_type||' '||f.status||' folio '||f.folio||coalesce(' control '||f.control_number,'')
         ||coalesce(' → receptor '||(f.payload->'receptor'->>'nombre'),' → consumidor final')
-        ||coalesce(' · ref '||(f.payload->'referencia'->>'tipo')||' '||(f.payload->'referencia'->>'folio'),'')||coalesce(' · reemplaza '||(f.payload->'referencia'->>'reemplaza')||' '||(f.payload->'referencia'->>'folio'),''), ' / ' order by f.created_at, f.doc_type)
+        ||coalesce(' · ref '||(f.payload->'referencia'->>'tipo')||' '||(f.payload->'referencia'->>'folio'),'')||coalesce(' · reemplaza '||(f.payload->'referencia'->>'reemplaza')||' '||(f.payload->'referencia'->>'folio'),''), ' / ' order by f.created_at, f.voids is not null, f.replaces is not null)
         from public.fiscal_documents f where f.sale_id = s1);
   r := r||' | motivo de la nota de crédito: '||(select f.payload->'totales'->>'motivo' from public.fiscal_documents f where f.sale_id = s1 and f.voids is not null)||'; total '||(select f.payload->'totales'->>'total' from public.fiscal_documents f where f.sale_id = s1 and f.voids is not null);
   execute 'set local role authenticated';
@@ -81,7 +81,7 @@ begin
   execute 'set local role authenticated';
   -- reporte de documentos: la venta suma una sola vez
   v := public.report_range(now() - interval '1 day', now() + interval '1 day');
-  r := r||' | reporte venta '||(select number from public.sales where id = s1)||': '||(select string_agg((e->>'doc_type')||' '||(e->>'status')||' '||(e->>'total')||' '||coalesce(e->>'customer','consumidor final'), ' / ' order by e->>'created_at', e->>'doc_type')
+  r := r||' | reporte venta '||(select number from public.sales where id = s1)||': '||(select string_agg((e->>'doc_type')||' '||(e->>'status')||' '||(e->>'total')||' '||coalesce(e->>'customer','consumidor final'), ' / ' order by e->>'created_at', e->>'doc_type', e->>'status')
        from jsonb_array_elements(v->'fiscal') e where e->>'origin' = (select number from public.sales where id = s1))
        ||' → suma '||(select sum((e->>'total')::numeric) from jsonb_array_elements(v->'fiscal') e where e->>'origin' = (select number from public.sales where id = s1))
        ||' (venta '||(select total + igtf from public.sales where id = s1)||')';
@@ -100,7 +100,7 @@ begin
   execute 'reset role';
   r := r||' | completar datos del cliente: factura '||(v->'factura'->>'status')||'; cliente queda con RUT '||(select doc||', giro '||giro||', dirección '||address from public.customers where id = k1);
   sc := (select id from public.sales where company_id = cl order by number limit 1);
-  r := r||' | Chile: '||(select string_agg(doc_type||' '||status||' folio '||folio||coalesce(' → '||(payload->'receptor'->>'nombre'),' → consumidor final'), ' / ' order by created_at, doc_type) from public.fiscal_documents where sale_id = sc);
+  r := r||' | Chile: '||(select string_agg(doc_type||' '||status||' folio '||folio||coalesce(' → '||(payload->'receptor'->>'nombre'),' → consumidor final'), ' / ' order by created_at, voids is not null, replaces is not null) from public.fiscal_documents where sale_id = sc);
   r := r||' | registro: '||(select string_agg(action, ' / ' order by id) from public.audit_log where company_id in (c, cl) and action like 'Cambió el documento%');
   raise exception 'RESULTADO:%', r;
 end $$;
