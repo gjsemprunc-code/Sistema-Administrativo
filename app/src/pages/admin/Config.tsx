@@ -15,11 +15,11 @@ export default function Config() {
   const [f, setF] = useState({ name: c.name, rif: c.rif, phone: c.phone || '', address: c.address || '', prefix: c.prefix, iva: String(c.iva), taxpayer: c.taxpayer, igtf: c.igtf, igtf_rate: String(c.igtf_rate ?? 3), max_discount: String(c.max_discount), receipt_footer: c.receipt_footer || '', show_receipt: c.show_receipt !== false, legal_name: c.legal_name || '', giro: c.giro || '', activity_code: c.activity_code || '', comuna: c.comuna || '', city: c.city || '' })
   const [busy, setBusy] = useState(false); const [list, setList] = useState(false); const [bulk, setBulk] = useState(false)
   const save = async () => {
-    const iva = parseFloat(f.iva), md = parseFloat(f.max_discount)
-    if (isNaN(iva) || iva < 0 || iva > 100) return toast('El IVA debe estar entre 0 y 100'); if (isNaN(md) || md < 0 || md > 100) return toast('El descuento máximo debe estar entre 0 y 100')
+    const iva = parseFloat(f.iva)
+    if (isNaN(iva) || iva < 0 || iva > 100) return toast('El IVA debe estar entre 0 y 100');
     if (!f.name.trim()) return toast('Escribe el nombre del comercio'); if (docWarning(f.rif)) return toast('RUT del comercio: ' + docWarning(f.rif)); setBusy(true)
     const ir = parseFloat(f.igtf_rate); if (!(ir >= 0 && ir <= 10)) { toast('El porcentaje del IGTF debe estar entre 0 y 10'); setBusy(false); return }
-    try { await rpc('update_settings', { p: { ...f, rif: idFmt(f.rif.trim()), igtf_rate: ir, iva, max_discount: md, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
+    try { await rpc('update_settings', { p: { ...f, rif: idFmt(f.rif.trim()), igtf_rate: ir, iva, max_discount: undefined, name: f.name.trim(), receipt_footer: f.receipt_footer.trim() } }); await refresh(); toast('Configuración guardada') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
   }
   return <div className="cols">
     <div className="panel"><h3>Datos del comercio</h3><div className="fgrid">
@@ -41,8 +41,7 @@ export default function Config() {
       <Field label="IVA general (%) · pon 0 si no cobras IVA" id="cf-i"><input id="cf-i" type="number" min={0} max={100} step="0.5" value={f.iva} onChange={(e) => setF({ ...f, iva: e.target.value })} /></Field>
       {!isCL() && <><Field label="Tipo de contribuyente" id="cf-ce"><select id="cf-ce" value={f.taxpayer} onChange={(e) => setF({ ...f, taxpayer: e.target.value })}><option value="ordinario">Ordinario</option><option value="especial">Especial</option></select></Field>
       <Field label="IGTF en pagos en divisas" id="cf-ig"><select id="cf-ig" value={f.igtf ? '1' : '0'} onChange={(e) => setF({ ...f, igtf: e.target.value === '1' })}><option value="0">No cobrar</option><option value="1">Cobrar (agente de percepción)</option></select></Field>
-      {f.igtf && <Field label="Porcentaje del IGTF (%) · hoy 3 %" id="cf-igr"><input id="cf-igr" type="number" min={0} max={10} step="0.5" value={f.igtf_rate} onChange={(e) => setF({ ...f, igtf_rate: e.target.value })} /></Field>}</>}
-      <Field label="Descuento máximo de los vendedores (%)" id="cf-md"><input id="cf-md" type="number" min={0} max={100} step="0.5" value={f.max_discount} onChange={(e) => setF({ ...f, max_discount: e.target.value })} /></Field></div>
+      {f.igtf && <Field label="Porcentaje del IGTF (%) · hoy 3 %" id="cf-igr"><input id="cf-igr" type="number" min={0} max={10} step="0.5" value={f.igtf_rate} onChange={(e) => setF({ ...f, igtf_rate: e.target.value })} /></Field>}</>}</div>
       <p className="note" style={{ marginTop: 8 }}>{isCL() ? 'En Chile los precios se ingresan con IVA incluido y el total de cada venta se redondea al peso.' : 'Confirma con tu contador si debes cobrar IGTF. Se aplica a pagos en efectivo $ y Zelle, solo sobre lo que se aplica a la cuenta.'}</p>
       <h3 style={{ marginTop: 16 }}>Comprobante</h3>
       <Field label="Después de cada venta" id="cf-sr"><select id="cf-sr" value={f.show_receipt ? '1' : '0'} onChange={(e) => setF({ ...f, show_receipt: e.target.value === '1' })}><option value="1">Mostrar el comprobante</option><option value="0">Venta rápida: no mostrarlo (se puede ver desde el aviso o en Ventas)</option></select></Field>
@@ -54,12 +53,29 @@ export default function Config() {
       <p className="note">Cada cliente tiene su lista asignada en Clientes. Los precios de cada producto se editan en Inventario.</p>
       <h3 style={{ marginTop: 16 }}>Plan</h3><p className="note">Plan <b>{c.plan}</b>. Próximo documento con prefijo <b>{c.prefix}</b>. Para cambiar de plan o agregar administradores, contacta a soporte.</p></div>
     <div className="panel"><h3>Métodos de pago</h3><PayMethods /></div>
+    <div className="panel"><h3>Topes de descuento por rol</h3><Caps /></div>
     <div className="panel"><h3>Cuentas por cobrar</h3><Grace /></div>
     <div className="panel"><h3>Sucursales y bodegas</h3><Branches /></div>
     <div className="panel" style={{ gridColumn: '1/-1' }}><h3>Registro de actividad</h3><p className="note">Cambios de precios, costos, configuración, usuarios y clientes, y las exportaciones de datos: quién, cuándo, el valor anterior y el nuevo.</p><Activity filters limit={150} /></div>
     {list && <NewList onClose={() => setList(false)} onDone={async () => { setList(false); await refresh() }} />}
     {bulk && <BulkPrices onClose={() => setBulk(false)} />}
   </div>
+}
+
+function Caps() {
+  const { me, refresh } = useSession(); const co = me!.company!; const toast = useToast(); const cur = co.discount_caps || { empleado: { pct: Number(co.max_discount), amt: null }, supervisor: { pct: 100, amt: null } }
+  const init = (r: string) => ({ pct: String(cur[r]?.pct ?? (r === 'supervisor' ? 100 : co.max_discount)), amt: cur[r]?.amt != null ? String(Number(cur[r].amt) / 100) : '' })
+  const [v, setV] = useState<Record<string, { pct: string; amt: string }>>(() => ({ empleado: init('empleado'), supervisor: init('supervisor') })); const [busy, setBusy] = useState(false)
+  const save = async () => { const p: any = {}
+    for (const r of ['empleado', 'supervisor']) { const pct = parseFloat(v[r].pct), amt = v[r].amt.trim() === '' ? null : parseFloat(v[r].amt)
+      if (isNaN(pct) || pct < 0 || pct > 100) return toast('El tope en % va de 0 a 100'); if (amt !== null && (isNaN(amt) || amt < 0)) return toast('El tope en monto no puede ser negativo')
+      p[r] = { pct, amt: amt === null ? null : Math.round(amt * 100) } }
+    setBusy(true); try { await rpc('set_discount_caps', { p }); await refresh(); toast('Topes de descuento guardados') } catch (e: any) { toast(e.message) } finally { setBusy(false) } }
+  const row = (r: string, label: string) => <><Field label={label + ': tope en %'} id={'dc-' + r[0] + 'p'}><input id={'dc-' + r[0] + 'p'} type="number" min={0} max={100} step="0.5" value={v[r].pct} onChange={(e) => setV({ ...v, [r]: { ...v[r], pct: e.target.value } })} /></Field>
+    <Field label={label + ': tope en monto por venta (vacío = sin tope)'} id={'dc-' + r[0] + 'a'}><input id={'dc-' + r[0] + 'a'} type="number" min={0} step={isCL() ? 1 : 0.01} inputMode="decimal" value={v[r].amt} onChange={(e) => setV({ ...v, [r]: { ...v[r], amt: e.target.value } })} /></Field></>
+  return <><p className="note">Por encima de su tope, la venta necesita la autorización de un supervisor (hasta el tope del supervisor) o del administrador, con su usuario y clave. El administrador no tiene tope. El monto es el descuento de la venta como aparece en el comprobante{isCL() ? ' (neto)' : ' (antes de IVA)'}. Los demás roles usan el tope del empleado.</p>
+    <div className="fgrid" style={{ alignItems: 'end' }}>{row('empleado', 'Empleado')}{row('supervisor', 'Supervisor')}</div>
+    <button className="btn" onClick={save} disabled={busy} style={{ marginTop: 10 }}>Guardar topes</button></>
 }
 
 function Grace() {

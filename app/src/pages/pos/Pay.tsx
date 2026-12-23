@@ -7,8 +7,8 @@ import { Modal, useToast } from '../../ui/kit'
 import { facturaFalta } from '../../ui/FiscalFields'
 import { can } from '../../lib/menus'
 
-export default function PayModal({ total, customer, balance, overdue = 0, offline, onClose, onPaid }: {
-  total: number; customer: Customer | null; balance: number; overdue?: number; offline?: boolean; onClose: () => void
+export default function PayModal({ total, customer, balance, overdue = 0, offline, discAuth = '', onClose, onPaid }: {
+  total: number; customer: Customer | null; balance: number; overdue?: number; offline?: boolean; discAuth?: string; onClose: () => void
   onPaid: (payments: { method: Method; method_id?: string; label?: string; amount_native: number; reference?: string }[], changeCur: 'USD' | 'VES', docType: 'nota' | 'boleta' | 'factura', auth?: { auth_username: string; auth_password: string }) => Promise<void>
 }) {
   const { me } = useSession(); const co = me!.company!; const toast = useToast()
@@ -44,9 +44,11 @@ export default function PayModal({ total, customer, balance, overdue = 0, offlin
   }
   const confirm = async () => {
     setBusy(true)
+    if (discAuth && offline) { toast('Un descuento sobre tu tope necesita conexión a internet para autorizarlo'); setBusy(false); return }
+    if (discAuth && (!au.trim() || !ap)) { toast(`El descuento supera tu tope (${discAuth}). Un supervisor o administrador debe autorizar con su usuario y clave.`); (document.getElementById('ov-u') as HTMLInputElement | null)?.focus(); setBusy(false); return }
     if (docType === 'factura' && isCL() && facturaFalta(customer, rutOk)) { toast(facturaFalta(customer, rutOk)); setBusy(false); return }
     if (docType === 'boleta' && isCL() && total >= BOLETA_RUT_CENTS && !(customer?.doc && rutOk(customer.doc))) { toast('Boleta sobre 135 UF: selecciona el cliente con su RUT'); setBusy(false); return }
-    try { await onPaid(pays.map((p) => ({ method: p.method, method_id: p.method_id, label: p.label, amount_native: p.amount_native, reference: p.reference })), vcur, docType, over && au.trim() ? { auth_username: au.trim().toLowerCase(), auth_password: ap } : undefined) }
+    try { await onPaid(pays.map((p) => ({ method: p.method, method_id: p.method_id, label: p.label, amount_native: p.amount_native, reference: p.reference })), vcur, docType, (over || discAuth) && au.trim() ? { auth_username: au.trim().toLowerCase(), auth_password: ap } : undefined) }
     catch (e: any) { toast(e.message); setBusy(false) }
   }
   return <Modal title="Cobrar" onClose={busy ? () => {} : onClose}>
@@ -59,7 +61,11 @@ export default function PayModal({ total, customer, balance, overdue = 0, offlin
       : <p className="note" style={{ margin: 0 }}>Se emitirá <b>factura</b>{customer ? ' a ' + customer.name : ' a consumidor final'}.</p>)}
     <div className="pms">{list.map((x) => <button key={pmKey(x)} className={'pm' + (pmKey(x) === mid ? ' on' : '')} onClick={() => pickM(x)}>{x.name}</button>)}</div>
     {m === 'credito' && !customer && <p className="note" style={{ color: 'var(--red)' }}>Para vender a crédito selecciona un cliente en la venta.</p>}
-    {over && !boss && m === 'credito' && <div className="panel" style={{ margin: '8px 0', padding: 12 }}><b>Autorizar {overdue > 0 ? 'crédito con deuda vencida' : 'crédito sobre el límite'}</b>
+    {discAuth && <div className="panel" style={{ margin: '8px 0', padding: 12 }}><b>Autorizar descuento sobre tu tope ({discAuth})</b>
+      <div className="fgrid"><div className="field"><label htmlFor="ov-u">Usuario del supervisor o administrador</label><input id="ov-u" autoCapitalize="none" autoComplete="off" value={au} onChange={(e) => setAu(e.target.value)} /></div>
+        <div className="field"><label htmlFor="ov-p">Su contraseña</label><input id="ov-p" type="password" autoComplete="new-password" value={ap} onChange={(e) => setAp(e.target.value)} /></div></div>
+      <p className="note" style={{ margin: 0 }}>Un supervisor autoriza hasta su propio tope; por encima, el administrador. La autorización queda en el registro de actividad.</p></div>}
+    {over && !boss && m === 'credito' && !discAuth && <div className="panel" style={{ margin: '8px 0', padding: 12 }}><b>Autorizar {overdue > 0 ? 'crédito con deuda vencida' : 'crédito sobre el límite'}</b>
       <div className="fgrid"><div className="field"><label htmlFor="ov-u">Usuario del supervisor o administrador</label><input id="ov-u" autoCapitalize="none" autoComplete="off" value={au} onChange={(e) => setAu(e.target.value)} /></div>
         <div className="field"><label htmlFor="ov-p">Su contraseña</label><input id="ov-p" type="password" autoComplete="new-password" value={ap} onChange={(e) => setAp(e.target.value)} /></div></div>
       <p className="note" style={{ margin: 0 }}>Escríbanlas y vuelve a presionar «Agregar pago». La autorización queda en el registro de actividad.</p></div>}

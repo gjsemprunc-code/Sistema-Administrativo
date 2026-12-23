@@ -1,0 +1,24 @@
+RESULTADO:
+topes iniciales: {"empleado": {"amt": null, "pct": 5}, "supervisor": {"amt": null, "pct": 100}}
+tope inválido: El tope en % del empleado debe estar entre 0 y 100
+topes nuevos: {"empleado": {"amt": 500, "pct": 10.00}, "supervisor": {"amt": null, "pct": 30.00}}, máximo vendedores 10
+admin 60% sin autorizar: total 464, autorizado no
+empleado cambia topes: Solo el administrador puede cambiar los topes de descuento
+sin descuento: total 1160, descuento 0
+empleado 10% (su tope): total 1044
+monto sobre el tope: El descuento (13.79%, $1.38) supera tu tope (10% y $5.00 por venta). Un supervisor o administrador debe autorizar
+clave equivocada: Usuario o contraseña de administrador o supervisor incorrectos
+otro empleado autoriza: Usuario o contraseña de administrador o supervisor incorrectos
+autorizado por supervisor: total 1000, descuento 138
+8% de $100 supera $5: El descuento (8%, $8.00) supera tu tope (10% y $5.00 por venta). Un supervisor o administrador debe autorizar
+40% con supervisor: El descuento supera también el tope del supervisor (30%): debe autorizar un administrador
+40% con administrador: total 696
+15% en un producto: El descuento (15%, $1.50) supera tu tope (10% y $5.00 por venta). Un supervisor o administrador debe autorizar
+supervisor 25%: total 870, autorizado no
+supervisor 35% con otro supervisor: El descuento supera también el tope del supervisor (30%): debe autorizar un administrador
+supervisor 35% con administrador: total 754
+Chile 10% de 4 quesos: El descuento (10%, $4,000) supera tu tope (20% y $3,000 por venta). Un supervisor o administrador debe autorizar
+Chile "déjamelo en $11.600": total 1160000
+la venta con monto la autorizó t.dc.sup
+reporte: 3 ventas con autorización
+registro: Cambió los topes de descuento: empleado 10% y $5.00 por venta (antes 5%), supervisor 30% (antes 100%) / Descuento de 13.8% ($1.38) sobre el tope en la venta DC-000004, autorizado por t.dc.sup / Descuento de 40% ($4.00) sobre el tope en la venta DC-000005, autorizado por t.dc.adm / Descuento de 35% ($3.50) sobre el tope en la venta DC-000007, autorizado por t.dc.adm
