@@ -1,0 +1,22 @@
+RESULTADO:
+cambio VE: nota de crédito aceptado folio 1, factura aceptado folio 2
+la venta no cambia: total 2320, IGTF 0, existencia 48, pagos 1, movimientos 1; ahora factura a Inversiones Lara
+documentos: factura anulado folio 1 control 00-00000001 → consumidor final / factura aceptado folio 2 control 00-00000002 → receptor Inversiones Lara · reemplaza factura 1 / nota_credito aceptado folio 1 control 00-00000001 → consumidor final · ref factura 1
+motivo de la nota de crédito: Anula el documento por cambio a factura a solicitud del cliente; total 2320
+otra vez al mismo cliente: La venta CF-000001 ya tiene factura a nombre de Inversiones Lara
+a otro cliente: La venta CF-000001 es de Inversiones Lara: la factura sale a su nombre
+cliente sin documento: La factura necesita la cédula o RIF del cliente
+cajero con venta ajena: Solo el administrador o el supervisor pueden cambiar el documento de esta venta (el cajero, solo en sus ventas del día)
+otro comercio: Venta no encontrada
+venta con devolución: La venta CF-000003 tiene devoluciones: el cambio de documento lo hace el administrador a mano
+venta de otro mes: Solo se cambia el documento de ventas del mes en curso (la venta CF-000002 es del <fecha>)
+original pendiente: El documento de la venta CF-000004 todavía se está emitiendo: espera a que sea aceptado
+original rechazado: nota de crédito ninguna, factura aceptado; documentos: factura anulado, factura aceptado
+factura nueva rechazada: rechazado (Rechazo simulado por el proveedor de prueba), nota de crédito aceptado
+reintento tras corregir el cliente: aceptado
+devolución tras el cambio: referencia factura folio 2
+reporte venta CF-000001: factura aceptado 2320 Inversiones Lara / factura anulado 2320 consumidor final / nota_credito aceptado -2320 consumidor final → suma 2320 (venta 2320)
+Chile, cliente sin giro: La factura necesita giro y dirección del cliente
+completar datos del cliente: factura aceptado; cliente queda con RUT 11.111.111-1, giro Comercio, dirección Calle 2 #45
+Chile: boleta anulado folio 1 → consumidor final / factura aceptado folio 1 → Constructora Andes SpA / nota_credito aceptado folio 1 → consumidor final
+registro: Cambió el documento de la venta CF-000001: factura 1 anulada con nota de crédito 1; factura 2 a Inversiones Lara / Cambió el documento de la venta CF-000005: factura (rechazada) reemplazada; factura 5 a Pedro Pérez / Cambió el documento de la venta CF-000006: factura 6 anulada con nota de crédito 2; factura a Comercial RECHAZO / Cambió el documento de la venta CA-000001: boleta 1 anulada con nota de crédito 1; factura 1 a Constructora Andes SpA / Cambió el documento de la venta CA-000002: boleta 2 anulada con nota de crédito 2; factura 2 a Cliente sin giro

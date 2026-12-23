@@ -281,3 +281,5 @@ tr.link:hover td{background:var(--zone)}
 .bars div i.ref{position:absolute;left:-2px;right:-2px;height:2px;background:var(--ink);opacity:.5;border-radius:1px}
 .kpi em.vs{display:block;margin-top:2px}
 .kpi.hi b.up,.kpi.hi b.down{color:#fff}
+.fiscal-hist{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-radius:12px;font-size:13.5px;border:1px dashed var(--line);color:var(--mut);margin-top:8px}
+.fiscal-hist b{color:var(--ink)}
