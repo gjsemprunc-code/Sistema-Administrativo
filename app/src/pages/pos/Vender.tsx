@@ -134,7 +134,7 @@ export default function Vender() {
       onPaid={async (payments, changeCur, docType, auth) => {
         const payload = { client_ref: crypto.randomUUID(), customer_id: cust, price_list: list, sale_discount: sd, rate: co.rate, created_at: new Date().toISOString(), change_currency: changeCur, doc_type: docType, items: lines, payments }
         if (!offline) {
-          try { const r = await rpc('register_sale', { p: { ...payload, ...auth } });   // la autorización no se guarda en el equipo setPaying(false); clear(); reload()
+          try { const r = await rpc('register_sale', { p: { ...payload, ...auth } }); setPaying(false); clear(); reload()   // la autorización no se guarda en el equipo
             if (r.fiscal_id) await rpc('fiscal_send', { p_doc: r.fiscal_id }).catch(() => {})   // emite el documento fiscal (si falla, queda pendiente y se reintenta solo)
             if (co.show_receipt === false) toast('Venta ' + r.number + ' registrada', { label: 'Ver comprobante', onClick: () => setDoc(r.id) }); else { setDoc(r.id); toast('Venta ' + r.number + ' registrada') } return }
           catch (e) { if (!isNetErr(e)) { if (/tasa/i.test((e as Error).message)) { await refresh(); throw new Error('La tasa del día cambió y ya se actualizó. Revisa los montos y vuelve a cobrar.') } throw e } }
